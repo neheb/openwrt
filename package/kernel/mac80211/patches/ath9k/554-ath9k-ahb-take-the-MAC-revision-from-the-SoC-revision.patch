@@ -32,7 +32,7 @@ Assisted-by: LLM
  };
  
  static const struct of_device_id ath9k_of_match_table[] = {
-@@ -58,6 +60,19 @@ static const struct ath_bus_ops ath_ahb_
+@@ -59,6 +61,19 @@ static const struct ath_bus_ops ath_ahb_
  	.eeprom_read = ath_ahb_eeprom_read,
  };
  
@@ -52,7 +52,7 @@ Assisted-by: LLM
  static struct ath_ahb *ath_ahb_from_ah(struct ath_hw *ah)
  {
  	struct ath_softc *sc = ah->hw->priv;
-@@ -65,14 +80,28 @@ static struct ath_ahb *ath_ahb_from_ah(s
+@@ -66,14 +81,28 @@ static struct ath_ahb *ath_ahb_from_ah(s
  	return container_of(sc, struct ath_ahb, sc);
  }
  
@@ -81,13 +81,14 @@ Assisted-by: LLM
  	case AR9300_DEVID_AR953X:
  		/*
  		 * The QCA953x only supports a 25 MHz reference clock. Some
-@@ -80,9 +109,18 @@ int ath_ahb_init_hw(struct ath_hw *ah)
+@@ -81,9 +110,19 @@ int ath_ahb_init_hw(struct ath_hw *ah)
  		 * would break the MAC.
  		 */
  		ah->is_clk_25mhz = true;
 +		fallthrough;
 +	case AR9300_DEVID_AR9340:
 +	case AR9300_DEVID_QCA956X:
++	case AR9300_DEVID_QCN550X:
 +		has_soc_rev = true;
 +		if (ahb->soc)
 +			ah->get_mac_revision = ath_ahb_soc_rev;
@@ -100,7 +101,7 @@ Assisted-by: LLM
  	return 0;
  }
  
-@@ -96,6 +134,8 @@ static int ath_ahb_get_resources(struct
+@@ -97,6 +136,8 @@ static int ath_ahb_get_resources(struct
  		return dev_err_probe(dev, PTR_ERR(ahb->ref_clk),
  				     "failed to get the reference clock\n");
  

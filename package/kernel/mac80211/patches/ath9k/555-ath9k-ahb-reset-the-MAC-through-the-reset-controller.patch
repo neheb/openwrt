@@ -49,7 +49,7 @@ Assisted-by: LLM
  	const struct soc_device_attribute *soc;
  };
  
-@@ -85,6 +92,60 @@ static int ath_ahb_soc_rev(struct ath_hw
+@@ -86,6 +93,60 @@ static int ath_ahb_soc_rev(struct ath_hw
  	return (uintptr_t)ath_ahb_from_ah(ah)->soc->data;
  }
  
@@ -110,7 +110,7 @@ Assisted-by: LLM
  int ath_ahb_init_hw(struct ath_hw *ah)
  {
  	struct ath_ahb *ahb = ath_ahb_from_ah(ah);
-@@ -94,6 +155,10 @@ int ath_ahb_init_hw(struct ath_hw *ah)
+@@ -95,6 +156,10 @@ int ath_ahb_init_hw(struct ath_hw *ah)
  		ah->is_clk_25mhz = clk_get_rate(ahb->ref_clk) == 25000000;
  
  	switch (ah->hw_version.devid) {
@@ -121,7 +121,7 @@ Assisted-by: LLM
  	case AR9300_DEVID_AR9330:
  		/*
  		 * The MACs of the AR933x v1.0 and v1.1 report the same
-@@ -101,6 +166,8 @@ int ath_ahb_init_hw(struct ath_hw *ah)
+@@ -102,6 +167,8 @@ int ath_ahb_init_hw(struct ath_hw *ah)
  		 */
  		if (ahb->soc && ath_ahb_soc_rev(ah) == 1)
  			ah->get_mac_revision = ath_ahb_soc_rev;
@@ -130,7 +130,7 @@ Assisted-by: LLM
  		break;
  	case AR9300_DEVID_AR953X:
  		/*
-@@ -116,11 +183,18 @@ int ath_ahb_init_hw(struct ath_hw *ah)
+@@ -118,11 +185,18 @@ int ath_ahb_init_hw(struct ath_hw *ah)
  		if (ahb->soc)
  			ah->get_mac_revision = ath_ahb_soc_rev;
  		break;
@@ -149,7 +149,7 @@ Assisted-by: LLM
  	return 0;
  }
  
-@@ -128,12 +202,25 @@ static int ath_ahb_get_resources(struct
+@@ -130,12 +204,25 @@ static int ath_ahb_get_resources(struct
  				 struct ath_ahb *ahb)
  {
  	struct device *dev = &pdev->dev;

@@ -43,7 +43,7 @@ Assisted-by: LLM
  static const struct of_device_id ath9k_of_match_table[] = {
  	{ .compatible = "qca,ar9130-wifi", .data = (void *)AR5416_AR9100_DEVID },
  	{ .compatible = "qca,ar9330-wifi", .data = (void *)AR9300_DEVID_AR9330 },
-@@ -52,10 +58,52 @@ static const struct ath_bus_ops ath_ahb_
+@@ -53,10 +59,52 @@ static const struct ath_bus_ops ath_ahb_
  	.eeprom_read = ath_ahb_eeprom_read,
  };
  
@@ -96,7 +96,7 @@ Assisted-by: LLM
  	struct ath_hw *ah;
  	void __iomem *mem;
  	char hw_name[64];
-@@ -74,7 +122,7 @@ static int ath_ahb_probe(struct platform
+@@ -75,7 +123,7 @@ static int ath_ahb_probe(struct platform
  		return irq;
  
  	ath9k_fill_chanctx_ops();
@@ -105,7 +105,7 @@ Assisted-by: LLM
  	if (hw == NULL) {
  		dev_err(&pdev->dev, "no memory for ieee80211_hw\n");
  		return -ENOMEM;
-@@ -83,7 +131,12 @@ static int ath_ahb_probe(struct platform
+@@ -84,7 +132,12 @@ static int ath_ahb_probe(struct platform
  	SET_IEEE80211_DEV(hw, &pdev->dev);
  	platform_set_drvdata(pdev, hw);
  
