@@ -142,10 +142,6 @@
 	};
 };
 
-&mdio0 {
-	status = "okay";
-};
-
 
 &eth0 {
 	status = "okay";
@@ -157,8 +153,6 @@
 };
 
 &eth1 {
-	compatible = "qca,qca9530-eth", "syscon", "simple-mfd";
-
 	nvmem-cells = <&macaddr_art_6>;
 	nvmem-cell-names = "mac-address";
 };
@@ -172,4 +166,24 @@
 	led {
 		led-sources = <0>;
 	};
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan1";
+};
+
+&switch_port2 {
+	status = "okay";
+	label = "lan2";
+};
+
+&switch_port3 {
+	status = "okay";
+	label = "lan3";
+};
+
+&switch_port4 {
+	status = "okay";
+	label = "lan4";
 };

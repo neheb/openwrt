@@ -112,25 +112,7 @@
 	status = "okay";
 };
 
-&eth0 {
-	status = "okay";
-
-	phy-handle = <&swphy0>;
-
-	nvmem-cells = <&macaddr_art_6>;
-	nvmem-cell-names = "mac-address";
-
-	gmac-config {
-		device = <&gmac>;
-
-		switch-phy-addr-swap = <1>;
-		switch-phy-swap = <1>;
-	};
-};
-
 &eth1 {
-	compatible = "syscon", "simple-mfd";
-
 	nvmem-cells = <&macaddr_art_0>;
 	nvmem-cell-names = "mac-address";
 };
@@ -140,4 +122,9 @@
 
 	nvmem-cells = <&cal_art_1000>;
 	nvmem-cell-names = "calibration";
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan";
 };

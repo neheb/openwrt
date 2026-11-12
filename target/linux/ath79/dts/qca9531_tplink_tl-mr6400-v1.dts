@@ -146,7 +146,7 @@
 &eth0 {
 	status = "okay";
 
-	phy-handle = <&swphy0>;
+	phy-handle = <&swphy4>;
 
 	nvmem-cells = <&macaddr_uboot_1fc00 1>;
 	nvmem-cell-names = "mac-address";
@@ -174,4 +174,19 @@
 
 &usb_phy {
 	status = "okay";
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan1";
+};
+
+&switch_port2 {
+	status = "okay";
+	label = "lan3";
+};
+
+&switch_port3 {
+	status = "okay";
+	label = "lan2";
 };

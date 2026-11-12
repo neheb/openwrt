@@ -166,3 +166,13 @@
 		led-active-low;
 	};
 };
+
+&switch_port1 {
+	status = "okay";
+	label = "lan1";
+};
+
+&switch_port2 {
+	status = "okay";
+	label = "lan2";
+};

@@ -6,10 +6,57 @@
 board_config_update
 
 case "$(board_name)" in
+	alcatel,hh40v|\
+	alfa-network,n2q|\
+	alfa-network,r36a|\
+	asus,rp-ac51|\
+	comfast,cf-e110n-v2|\
+	comfast,cf-e314n-v2|\
+	comfast,cf-e355ac-v2|\
+	comfast,cf-e5|\
+	comfast,cf-e560ac|\
+	comfast,cf-ew71-v2|\
+	comfast,cf-ew72|\
+	compex,wpj531-16m|\
+	dlink,dap-1330-a1|\
+	dlink,dap-1365-a1|\
+	dlink,dap-2230-a1|\
+	dlink,dap-3320-a1|\
+	dlink,dch-g020-a1|\
+	engenius,ews511ap|\
+	glinet,gl-ar300m16|\
+	glinet,gl-ar750|\
+	glinet,gl-x300b|\
+	glinet,gl-x750|\
+	joyit,jt-or750i|\
+	letv,lba-047-ch|\
+	niubi,nb-pr1|\
+	openmesh,om2p-hs-v4|\
+	openmesh,om2p-v4|\
+	plasmacloud,pa300|\
+	plasmacloud,pa300e|\
+	qca,ap143-16m|\
+	qca,ap143-8m|\
+	qxwlan,e600g-v2-16m|\
+	qxwlan,e600g-v2-8m|\
+	qxwlan,e600gac-v2-16m|\
+	qxwlan,e600gac-v2-8m|\
+	telco,t1|\
 	tplink,archer-c5-v1|\
 	tplink,archer-c7-v1|\
 	tplink,archer-c7-v2|\
-	tplink,tl-wdr7500-v3)
+	tplink,archer-d50-v1|\
+	tplink,tl-mr6400-v1|\
+	tplink,tl-wdr7500-v3|\
+	tplink,tl-wr810n-v1|\
+	tplink,tl-wr810n-v2|\
+	tplink,tl-wr841hp-v3|\
+	tplink,tl-wr842n-v3|\
+	ubnt,aircube-isp|\
+	wallys,dr531|\
+	yuncore,a770|\
+	yuncore,a930|\
+	yuncore,cpe830)
 		ucidef_set_compat_version "1.1"
 		;;
 esac

@@ -138,12 +138,8 @@
 };
 
 &eth1 {
-	phy-handle = <&swphy0>;
-
 	nvmem-cells = <&macaddr_art_0 0>;
 	nvmem-cell-names = "mac-address";
-
-	/delete-node/ fixed-link;
 };
 
 &wdt {
@@ -160,4 +156,9 @@
 		led-sources = <14>;
 		led-active-low;
 	};
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan";
 };

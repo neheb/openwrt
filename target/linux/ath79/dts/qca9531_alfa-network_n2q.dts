@@ -121,3 +121,8 @@
 &pcie0 {
 	status = "okay";
 };
+
+&switch_port4 {
+	status = "okay";
+	label = "lan1";
+};

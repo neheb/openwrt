@@ -222,44 +222,120 @@
 	pll-reg = <0x4 0x2c 17>;
 	pll-handle = <&pll>;
 
-	reset-names = "mac";
-	resets = <&rst 9>;
+	resets = <&rst 9>, <&rst 22>;
+	reset-names = "mac", "mdio";
+	clocks = <&pll ATH79_CLK_AHB>, <&pll ATH79_CLK_MDIO>;
+	clock-names = "eth", "mdio";
+};
+
+/* ag71xx registers the MDIO bus of each MAC and fails on a disabled node */
+&mdio0 {
+	status = "okay";
 };
 
 &mdio1 {
 	status = "okay";
-	resets = <&rst 23>;
-	reset-names = "mdio";
-	builtin-switch;
 
-	builtin_switch: switch0@1f {
-		compatible = "qca,ar8229";
-
+	builtin_switch: switch@1f {
+		compatible = "qca,ar9340-switch";
 		reg = <0x1f>;
+
 		resets = <&rst 8>;
 		reset-names = "switch";
-		phy-mode = "gmii";
-		qca,phy4-mii-enable;
-		qca,mib-poll-interval = <500>;
 
-		mdio-bus {
+		interrupt-parent = <&miscintc>;
+		interrupts = <12>;
+
+		interrupt-controller;
+		#interrupt-cells = <1>;
+
+		ports {
 			#address-cells = <1>;
 			#size-cells = <0>;
 
+			switch_port0: port@0 {
+				reg = <0>;
+				ethernet = <&eth1>;
+				phy-mode = "gmii";
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+					pause;
+				};
+			};
+
+			switch_port1: port@1 {
+				reg = <1>;
+				phy-handle = <&swphy0>;
+				phy-mode = "internal";
+
+				status = "disabled";
+			};
+
+			switch_port2: port@2 {
+				reg = <2>;
+				phy-handle = <&swphy1>;
+				phy-mode = "internal";
+
+				status = "disabled";
+			};
+
+			switch_port3: port@3 {
+				reg = <3>;
+				phy-handle = <&swphy2>;
+				phy-mode = "internal";
+
+				status = "disabled";
+			};
+
+			switch_port4: port@4 {
+				reg = <4>;
+				phy-handle = <&swphy3>;
+				phy-mode = "internal";
+
+				status = "disabled";
+			};
+
+			/* PHY4 goes to GMAC0 (eth0) while this port is unused */
+			switch_port5: port@5 {
+				reg = <5>;
+				phy-handle = <&swphy4>;
+				phy-mode = "internal";
+
+				status = "disabled";
+			};
+		};
+
+		mdio {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			interrupt-parent = <&builtin_switch>;
+
 			swphy0: ethernet-phy@0 {
 				reg = <0>;
-				phy-mode = "mii";
+				interrupts = <0>;
 			};
 
 			swphy1: ethernet-phy@1 {
-				status = "disabled";
 				reg = <1>;
-				phy-mode = "mii";
+				interrupts = <0>;
+			};
+
+			swphy2: ethernet-phy@2 {
+				reg = <2>;
+				interrupts = <0>;
+			};
+
+			swphy3: ethernet-phy@3 {
+				reg = <3>;
+				interrupts = <0>;
 			};
 
 			swphy4: ethernet-phy@4 {
 				reg = <4>;
-				phy-mode = "mii";
+				interrupts = <0>;
 			};
 		};
 	};
@@ -269,14 +345,16 @@
 	status = "okay";
 
 	compatible = "qca,qca9530-eth", "syscon";
-	resets = <&rst 13>;
-	reset-names = "mac";
+	resets = <&rst 13>, <&rst 23>;
+	reset-names = "mac", "mdio";
+	clocks = <&pll ATH79_CLK_AHB>, <&pll ATH79_CLK_MDIO>;
+	clock-names = "eth", "mdio";
 
 	phy-mode = "gmii";
-	builtin-switch;
 
 	fixed-link {
 		speed = <1000>;
 		full-duplex;
+		pause;
 	};
 };

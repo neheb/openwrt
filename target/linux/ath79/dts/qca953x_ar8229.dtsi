@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * QCA953x boards that still use the ar8229 swconfig switch driver and the
+ * legacy ag71xx driver instead of DSA.
+ */
+
+#include "qca953x.dtsi"
+
+&eth0 {
+	resets = <&rst 9>;
+	reset-names = "mac";
+	/delete-property/ clocks;
+	/delete-property/ clock-names;
+};
+
+&mdio0 {
+	status = "disabled";
+};
+
+&mdio1 {
+	resets = <&rst 23>;
+	reset-names = "mdio";
+	builtin-switch;
+
+	/delete-node/ switch@1f;
+
+	builtin_switch: switch0@1f {
+		compatible = "qca,ar8229";
+
+		reg = <0x1f>;
+		resets = <&rst 8>;
+		reset-names = "switch";
+		phy-mode = "gmii";
+		qca,phy4-mii-enable;
+		qca,mib-poll-interval = <500>;
+
+		mdio-bus {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			swphy0: ethernet-phy@0 {
+				reg = <0>;
+				phy-mode = "mii";
+			};
+
+			swphy1: ethernet-phy@1 {
+				status = "disabled";
+				reg = <1>;
+				phy-mode = "mii";
+			};
+
+			swphy4: ethernet-phy@4 {
+				reg = <4>;
+				phy-mode = "mii";
+			};
+		};
+	};
+};
+
+&eth1 {
+	resets = <&rst 13>;
+	reset-names = "mac";
+	/delete-property/ clocks;
+	/delete-property/ clock-names;
+	builtin-switch;
+
+	fixed-link {
+		/delete-property/ pause;
+	};
+};

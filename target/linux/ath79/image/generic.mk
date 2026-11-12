@@ -236,6 +236,9 @@ define Device/alcatel_hh40v
   IMAGES += factory.bin
   IMAGE/factory.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | \
 	append-rootfs | pad-rootfs
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += alcatel_hh40v
 
@@ -279,6 +282,9 @@ define Device/alfa-network_n2q
   DEVICE_PACKAGES := kmod-i2c-gpio kmod-gpio-pcf857x kmod-usb2 \
 	kmod-usb-ledtrig-usbport rssileds
   IMAGE_SIZE := 15872k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += alfa-network_n2q
 
@@ -298,6 +304,7 @@ define Device/alfa-network_pi-wifi4
   DEVICE_MODEL := Pi-WiFi4
   DEVICE_PACKAGES := kmod-usb2 kmod-usb-ledtrig-usbport -swconfig
   IMAGE_SIZE := 15872k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
 endef
 TARGET_DEVICES += alfa-network_pi-wifi4
 
@@ -308,6 +315,9 @@ define Device/alfa-network_r36a
   DEVICE_PACKAGES := kmod-usb2 kmod-usb-ledtrig-usbport
   IMAGE_SIZE := 15872k
   SUPPORTED_DEVICES += r36a
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += alfa-network_r36a
 
@@ -318,6 +328,7 @@ define Device/alfa-network_tube-2hq
   DEVICE_PACKAGES := rssileds -swconfig
   IMAGE_SIZE := 15872k
   SUPPORTED_DEVICES += tube-2hq
+  DEVICE_PACKAGES += kmod-dsa-ar9331
 endef
 TARGET_DEVICES += alfa-network_tube-2hq
 
@@ -328,6 +339,7 @@ define Device/alfa-network_wifi-camppro-nano-duo
   DEVICE_PACKAGES := kmod-usb2 kmod-mt76x0u -swconfig
   IMAGE_SIZE := 15872k
   SUPPORTED_DEVICES += campnano-duo
+  DEVICE_PACKAGES += kmod-dsa-ar9331
 endef
 TARGET_DEVICES += alfa-network_wifi-camppro-nano-duo
 
@@ -457,6 +469,9 @@ define Device/asus_rp-ac51
 	append-rootfs | pad-rootfs
   DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca9888-ct \
 	-swconfig
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += asus_rp-ac51
 
@@ -753,6 +768,9 @@ define Device/comfast_cf-e110n-v2
   DEVICE_VARIANT := v2
   DEVICE_PACKAGES := rssileds -swconfig -uboot-envtools
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-e110n-v2
 
@@ -793,6 +811,9 @@ define Device/comfast_cf-e314n-v2
   DEVICE_VARIANT := v2
   DEVICE_PACKAGES := rssileds
   IMAGE_SIZE := 7936k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-e314n-v2
 
@@ -804,6 +825,9 @@ define Device/comfast_cf-e355ac-v2
   DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca9888-ct \
 	-swconfig -uboot-envtools
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-e355ac-v2
 
@@ -835,6 +859,9 @@ define Device/comfast_cf-e5
   DEVICE_PACKAGES := rssileds kmod-usb2 kmod-usb-net-qmi-wwan -swconfig \
 	-uboot-envtools
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-e5
 
@@ -844,6 +871,9 @@ define Device/comfast_cf-e560ac
   DEVICE_MODEL := CF-E560AC
   DEVICE_PACKAGES := kmod-usb2 kmod-ath10k-ct ath10k-firmware-qca9888-ct
   IMAGE_SIZE := 16128k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-e560ac
 
@@ -854,6 +884,9 @@ define Device/comfast_cf-ew71-v2
   DEVICE_VARIANT := v2
   DEVICE_PACKAGES := kmod-usb2 -uboot-envtools -swconfig
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-ew71-v2
 
@@ -864,6 +897,9 @@ define Device/comfast_cf-ew72
   DEVICE_PACKAGES := kmod-usb2 kmod-ath10k-ct ath10k-firmware-qca9888-ct \
 	-uboot-envtools -swconfig
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += comfast_cf-ew72
 
@@ -895,6 +931,7 @@ define Device/comfast_cf-wr752ac-v1
   DEVICE_PACKAGES := kmod-usb2 kmod-ath10k-ct ath10k-firmware-qca9888-ct \
 	-uboot-envtools
   IMAGE_SIZE := 16192k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
 endef
 TARGET_DEVICES += comfast_cf-wr752ac-v1
 
@@ -924,6 +961,9 @@ define Device/compex_wpj531-16m
   IMAGE/cpximg-7a04.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | mkmylofw_16m 0x693 3
   IMAGE/cpximg-7a06.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | mkmylofw_16m 0x693 3
   IMAGE/cpximg-7a07.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | append-rootfs | pad-rootfs | mkmylofw_16m 0x693 3
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += compex_wpj531-16m
 
@@ -1096,6 +1136,9 @@ define Device/dlink_dap-1330-a1
   DEVICE_VARIANT := A1
   DAP_SIGNATURE := HONEYBEE-FIRMWARE-DAP-1330
   SUPPORTED_DEVICES += dap-1330-a1
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += dlink_dap-1330-a1
 
@@ -1104,6 +1147,9 @@ define Device/dlink_dap-1365-a1
   DEVICE_MODEL := DAP-1365
   DEVICE_VARIANT := A1
   DAP_SIGNATURE := HONEYBEE-FIRMWARE-DAP-1365
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += dlink_dap-1365-a1
 
@@ -1126,6 +1172,9 @@ define Device/dlink_dap-2230-a1
   DEVICE_VARIANT := A1
   IMAGE_SIZE := 15232k
   DAP_SIGNATURE := wapn31_dkbs_dap2230
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += dlink_dap-2230-a1
 
@@ -1174,6 +1223,9 @@ define Device/dlink_dap-3320-a1
   DEVICE_VARIANT := A1
   IMAGE_SIZE := 15296k
   DAP_SIGNATURE := wapn29_dkbs_dap3320
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += dlink_dap-3320-a1
 
@@ -1200,6 +1252,9 @@ define Device/dlink_dch-g020-a1
   IMAGE/factory.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | \
 	append-rootfs | pad-rootfs | check-size | mkdapimg2 0x20000
   DAP_SIGNATURE := HONEYBEE-FIRMWARE-DCH-G020
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += dlink_dch-g020-a1
 
@@ -1606,6 +1661,9 @@ define Device/engenius_ews511ap
   DEVICE_MODEL := EWS511AP
   DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca9887-ct
   IMAGE_SIZE := 16000k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += engenius_ews511ap
 
@@ -1773,12 +1831,16 @@ define Device/glinet_gl-ar300m-lite
   $(Device/glinet_gl-ar300m-common-nor)
   DEVICE_MODEL := GL-AR300M
   DEVICE_VARIANT := Lite
+  DEVICE_PACKAGES += kmod-dsa-ar9331
 endef
 TARGET_DEVICES += glinet_gl-ar300m-lite
 
 define Device/glinet_gl-ar300m16
   $(Device/glinet_gl-ar300m-common-nor)
   DEVICE_MODEL := GL-AR300M16
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += glinet_gl-ar300m16
 
@@ -1789,6 +1851,9 @@ define Device/glinet_gl-ar750
   DEVICE_PACKAGES := kmod-usb2 kmod-ath10k-ct ath10k-firmware-qca9887-ct
   IMAGE_SIZE := 16000k
   SUPPORTED_DEVICES += gl-ar750
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += glinet_gl-ar750
 
@@ -1817,6 +1882,9 @@ define Device/glinet_gl-x300b
   DEVICE_MODEL := GL-X300B
   DEVICE_PACKAGES := kmod-usb2
   IMAGE_SIZE := 16000k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += glinet_gl-x300b
 
@@ -1826,6 +1894,9 @@ define Device/glinet_gl-x750
   DEVICE_MODEL := GL-X750
   DEVICE_PACKAGES := kmod-usb2 kmod-ath10k-ct ath10k-firmware-qca9887-ct
   IMAGE_SIZE := 16000k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += glinet_gl-x750
 
@@ -2014,6 +2085,9 @@ define Device/joyit_jt-or750i
   DEVICE_MODEL := JT-OR750i
   DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca9887-ct
   IMAGE_SIZE := 16000k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += joyit_jt-or750i
 
@@ -2066,6 +2140,9 @@ define Device/letv_lba-047-ch
   IMAGE/kernel.bin := append-loader-okli-uimage $(1) | pad-to 64k
   IMAGE/rootfs.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | \
 	append-rootfs | pad-rootfs | check-size $$$$(FACTORY_SIZE)
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += letv_lba-047-ch
 
@@ -2579,6 +2656,9 @@ define Device/openmesh_om2p-v4
   DEVICE_VARIANT := v4
   OPENMESH_CE_TYPE := OM2P
   SUPPORTED_DEVICES += om2pv4
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += openmesh_om2p-v4
 
@@ -2619,6 +2699,9 @@ define Device/openmesh_om2p-hs-v4
   DEVICE_VARIANT := v4
   OPENMESH_CE_TYPE := OM2P
   SUPPORTED_DEVICES += om2p-hsv4
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += openmesh_om2p-hs-v4
 
@@ -2758,12 +2841,18 @@ endef
 define Device/plasmacloud_pa300
   $(Device/plasmacloud_pa300-common)
   DEVICE_MODEL := PA300
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += plasmacloud_pa300
 
 define Device/plasmacloud_pa300e
   $(Device/plasmacloud_pa300-common)
   DEVICE_MODEL := PA300E
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += plasmacloud_pa300e
 
@@ -2786,6 +2875,9 @@ define Device/qca_ap143-8m
   IMAGE/factory.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | \
 	append-rootfs | pad-rootfs | check-size | pad-to 6336k | \
 	append-loader-okli-uimage $(1) | pad-to 64k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qca_ap143-8m
 
@@ -2797,6 +2889,9 @@ define Device/qca_ap143-16m
   IMAGE/factory.bin := append-kernel | pad-to $$$$(BLOCKSIZE) | \
 	append-rootfs | pad-rootfs | check-size | pad-to 14528k | \
 	append-loader-okli-uimage $(1) | pad-to 64k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qca_ap143-16m
 
@@ -2869,6 +2964,9 @@ define Device/qxwlan_e600g-v2-16m
   $(Device/qxwlan_e600g-v2)
   DEVICE_VARIANT := v2 (16M)
   IMAGE_SIZE := 15936k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qxwlan_e600g-v2-16m
 
@@ -2876,6 +2974,9 @@ define Device/qxwlan_e600g-v2-8m
   $(Device/qxwlan_e600g-v2)
   DEVICE_VARIANT := v2 (8M)
   IMAGE_SIZE := 7744k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qxwlan_e600g-v2-8m
 
@@ -2891,6 +2992,9 @@ define Device/qxwlan_e600gac-v2-16m
   $(Device/qxwlan_e600gac-v2)
   DEVICE_VARIANT := v2 (16M)
   IMAGE_SIZE := 15936k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qxwlan_e600gac-v2-16m
 
@@ -2898,6 +3002,9 @@ define Device/qxwlan_e600gac-v2-8m
   $(Device/qxwlan_e600gac-v2)
   DEVICE_VARIANT := v2 (8M)
   IMAGE_SIZE := 7744k
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += qxwlan_e600gac-v2-8m
 
@@ -3132,6 +3239,9 @@ define Device/telco_t1
 	kmod-usb-serial-option uqmi -swconfig -uboot-envtools
   IMAGE_SIZE := 16192k
   SUPPORTED_DEVICES += telco_electronics,tel-t1
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += telco_t1
 
@@ -3244,6 +3354,9 @@ define Device/wallys_dr531
   DEVICE_PACKAGES := kmod-usb2 rssileds
   IMAGE_SIZE := 7808k
   SUPPORTED_DEVICES += dr531
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += wallys_dr531
 
@@ -3364,6 +3477,9 @@ define Device/yuncore_a770
   IMAGE_SIZE := 16000k
   IMAGES += tftp.bin
   IMAGE/tftp.bin := $$(IMAGE/sysupgrade.bin) | yuncore-tftp-header-16m
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += yuncore_a770
 
@@ -3385,6 +3501,9 @@ define Device/yuncore_a930
   IMAGE_SIZE := 16000k
   IMAGES += tftp.bin
   IMAGE/tftp.bin := $$(IMAGE/sysupgrade.bin) | yuncore-tftp-header-16m
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += yuncore_a930
 
@@ -3409,6 +3528,9 @@ define Device/yuncore_cpe830
   IMAGES += tftp.bin
   IMAGE/tftp.bin := $$(IMAGE/sysupgrade.bin) | yuncore-tftp-header-16m
   DEVICE_PACKAGES := rssileds -swconfig
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += yuncore_cpe830
 

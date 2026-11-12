@@ -21,7 +21,6 @@ ath79_setup_interfaces()
 	arduino,yun|\
 	aruba,ap-105|\
 	aruba,ap-175|\
-	asus,rp-ac51|\
 	asus,rp-ac66|\
 	avm,fritz1750e|\
 	avm,fritz300e|\
@@ -33,12 +32,8 @@ ath79_setup_interfaces()
 	devolo,dvl1750c|\
 	devolo,dvl1750i|\
 	devolo,dvl1750x|\
-	dlink,dap-1330-a1|\
-	dlink,dap-1365-a1|\
-	dlink,dap-2230-a1|\
 	dlink,dap-2660-a1|\
 	dlink,dap-2680-a1|\
-	dlink,dap-3320-a1|\
 	dlink,dir-505|\
 	dragino,lps8|\
 	engenius,eap1200h|\
@@ -61,7 +56,6 @@ ath79_setup_interfaces()
 	netgear,ex7300|\
 	netgear,ex7300-v2|\
 	netgear,wndap360|\
-	niubi,nb-pr1|\
 	ocedo,koala|\
 	ocedo,raccoon|\
 	onion,omega|\
@@ -142,10 +136,29 @@ ath79_setup_interfaces()
 		ucidef_add_switch "switch0" \
 			"0u@eth0" "2:wan" "3:lan" "6u@eth1"
 		;;
+	alcatel,hh40v|\
+	comfast,cf-e355ac-v2|\
+	comfast,cf-e560ac|\
+	glinet,gl-ar300m16|\
+	glinet,gl-x750|\
+	plasmacloud,pa300|\
+	plasmacloud,pa300e|\
+	qca,ap143-16m|\
+	qca,ap143-8m|\
+	tplink,tl-wr810n-v1|\
+	tplink,tl-wr810n-v2|\
+	tplink,tl-wr841hp-v3|\
+	tplink,tl-wr842n-v3|\
+	yuncore,a930|\
+	yuncore,cpe830)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "eth0"
+		;;
 	alfa-network,ap121fe)
 		ucidef_set_interface_lan "eth0 usb0"
 		;;
-	alfa-network,n2q|\
+	alfa-network,n2q)
+		ucidef_set_interface_lan "eth0 lan1"
+		;;
 	alfa-network,n5q|\
 	devolo,dvl1200e|\
 	devolo,dvl1750e|\
@@ -155,7 +168,6 @@ ath79_setup_interfaces()
 	elecom,wab-s600-ps|\
 	engenius,ens1750|\
 	engenius,enstationac-v1|\
-	engenius,ews511ap|\
 	engenius,ews660ap|\
 	huawei,ap5030dn|\
 	ocedo,ursus|\
@@ -164,10 +176,22 @@ ath79_setup_interfaces()
 	ubnt,unifi-ap-outdoor-plus)
 		ucidef_set_interface_lan "eth0 eth1"
 		;;
+	alfa-network,r36a|\
+	comfast,cf-e110n-v2|\
+	wallys,dr531)
+		ucidef_set_interfaces_lan_wan "eth0" "wan"
+		;;
 	asus,pl-ac56)
 		# port 6 (internal) is the power-line port
 		ucidef_add_switch "switch0" \
 			"0@eth0" "1:lan:1" "2:lan:2" "3:lan:3" "6:lan:4"
+		;;
+	asus,rp-ac51|\
+	dlink,dap-1330-a1|\
+	dlink,dap-1365-a1|\
+	dlink,dap-2230-a1|\
+	dlink,dap-3320-a1)
+		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
 		;;
 	asus,zenwifi-cd6n)
 		ucidef_add_switch "switch0" \
@@ -224,11 +248,45 @@ ath79_setup_interfaces()
 	tplink,archer-c60-v2|\
 	tplink,archer-c60-v3|\
 	tplink,tl-wdr3500-v1|\
-	tplink,tl-wr842n-v1|\
-	tplink,tl-wr842n-v3)
+	tplink,tl-wr842n-v1)
 		ucidef_set_interface_wan "eth1"
 		ucidef_add_switch "switch0" \
 			"0@eth0" "1:lan:4" "2:lan:3" "3:lan:2" "4:lan:1"
+		;;
+	comfast,cf-e314n-v2|\
+	compex,wpj531-16m)
+		ucidef_set_interfaces_lan_wan "eth0" "wan1 wan2 wan3 wan4"
+		;;
+	comfast,cf-e5|\
+	comfast,cf-ew71-v2|\
+	comfast,cf-ew72|\
+	niubi,nb-pr1)
+		ucidef_set_interface_lan "lan"
+		;;
+	dlink,dch-g020-a1)
+		ucidef_set_interface_lan "lan1 lan2"
+		;;
+	engenius,ews511ap)
+		ucidef_set_interface_lan "eth0 lan1 lan2 lan3 lan4"
+		;;
+	glinet,gl-ar750|\
+	letv,lba-047-ch)
+		ucidef_set_interfaces_lan_wan "lan1 lan2" "eth0"
+		;;
+	glinet,gl-x300b|\
+	openmesh,om2p-hs-v4|\
+	openmesh,om2p-v4|\
+	qxwlan,e600g-v2-16m|\
+	qxwlan,e600g-v2-8m|\
+	qxwlan,e600gac-v2-16m|\
+	qxwlan,e600gac-v2-8m|\
+	telco,t1|\
+	yuncore,a770)
+		ucidef_set_interfaces_lan_wan "lan" "eth0"
+		;;
+	joyit,jt-or750i|\
+	ubnt,aircube-isp)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "eth0"
 		;;
 	teltonika,rut300)
 		ucidef_set_interface_wan "eth1"
@@ -246,18 +304,10 @@ ath79_setup_interfaces()
 		ucidef_add_switch "switch0" \
 			"0@eth0" "1:lan:1" "3:lan:4" "4:lan:3" "5:lan:2" "2:wan"
 		;;
-	alcatel,hh40v|\
-	comfast,cf-e110n-v2|\
 	comfast,cf-e120a-v3|\
-	comfast,cf-e314n-v2|\
-	compex,wpj531-16m|\
 	openmesh,a40|\
 	openmesh,a60|\
 	openmesh,om2p-v1|\
-	openmesh,om2p-v4|\
-	openmesh,om2p-hs-v4|\
-	plasmacloud,pa300|\
-	plasmacloud,pa300e|\
 	tplink,cpe210-v1|\
 	tplink,cpe220-v2|\
 	tplink,cpe220-v3|\
@@ -274,10 +324,12 @@ ath79_setup_interfaces()
 		ucidef_add_switch "switch0" \
 			"0@eth0" "1:wan" "2:lan"
 		;;
-	comfast,cf-e560ac|\
-	qca,ap143-8m|\
-	qca,ap143-16m|\
-	tplink,tl-wr841hp-v3|\
+	tplink,archer-d50-v1)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "wan"
+		;;
+	tplink,tl-mr6400-v1)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 eth0" "usb0"
+		;;
 	tplink,tl-wdr6500-v2)
 		ucidef_set_interface_wan "eth1"
 		ucidef_add_switch "switch0" \
@@ -323,10 +375,6 @@ ath79_setup_interfaces()
 	dlink,dap-3662-a1)
 		ucidef_add_switch "switch0" \
 			"0u@eth0" "1:lan:2" "2:lan:1" "6u@eth1"
-		;;
-	dlink,dch-g020-a1)
-		ucidef_add_switch "switch0" \
-			"0@eth0" "1:lan:2" "2:lan:1"
 		;;
 	dlink,dir-629-a1|\
 	dlink,dir-825-c1|\
@@ -375,16 +423,6 @@ ath79_setup_interfaces()
 	etactica,eg200)
 		ucidef_set_interface_lan "eth0" "dhcp"
 		;;
-	glinet,gl-ar750)
-		ucidef_set_interface_wan "eth1"
-		ucidef_add_switch "switch0" \
-			"0@eth0" "1:lan" "2:lan"
-		;;
-	glinet,gl-x300b)
-		ucidef_set_interface_wan "eth1"
-		ucidef_add_switch "switch0" \
-			"0@eth0" "4:lan"
-		;;
 	iodata,etg3-r|\
 	iodata,wn-ac1167dgr|\
 	iodata,wn-ac1600dgr|\
@@ -399,11 +437,6 @@ ath79_setup_interfaces()
 		ucidef_add_switch "switch0" \
 			"0u@eth0" "5:wan:1" "1:lan:2" "6u@eth1"
 		;;
-	joyit,jt-or750i)
-		ucidef_set_interface_wan "eth1"
-		ucidef_add_switch "switch0" \
-			"0@eth0" "2:lan:3" "3:lan:2" "4:lan:1"
-		;;
 	kuwfi,c910)
 		ucidef_set_interface_wan "eth1"
 		ucidef_add_switch "switch0" \
@@ -412,11 +445,6 @@ ath79_setup_interfaces()
 	kuwfi,n650)
 		ucidef_add_switch "switch0" \
 			"0@eth0" "2:lan:1" "3:lan:2"
-		;;
-	letv,lba-047-ch)
-		ucidef_set_interface_wan "eth0"
-		ucidef_add_switch "switch0" \
-			"0@eth1" "3:lan:2" "4:lan:1"
 		;;
 	librerouter,librerouter-v1)
 		ucidef_add_switch "switch0" \
@@ -535,10 +563,6 @@ ath79_setup_interfaces()
 		ucidef_set_network_device_conduit "lan4" "eth1"
 		ucidef_set_network_device_conduit "wan" "eth0"
 		;;
-	tplink,archer-d50-v1)
-		ucidef_add_switch "switch0" \
-			"0@eth0" "2:lan:3" "3:lan:2" "4:lan:1" "1:wan"
-		;;
 	tplink,archer-d7-v1|\
 	tplink,archer-d7b-v1)
 		ucidef_add_switch "switch0" \
@@ -556,11 +580,6 @@ ath79_setup_interfaces()
 	tplink,eap245-v3)
 		ucidef_add_switch "switch0" \
 			"0@eth0" "2:lan:1" "5:lan:2"
-		;;
-	tplink,tl-mr6400-v1)
-		ucidef_set_interfaces_lan_wan "eth0.1 eth1" "usb0"
-		ucidef_add_switch "switch0" \
-			"0@eth0" "1:lan:1" "2:lan:3" "3:lan:2"
 		;;
 	tplink,tl-wpa8630-v1)
 		# port 5 (internal) is the power-line port
@@ -591,11 +610,6 @@ ath79_setup_interfaces()
 	ubnt,aircube-ac)
 		ucidef_add_switch "switch0" \
 			"0@eth0" "2:lan:1" "3:lan:2" "5:lan:3" "4:wan"
-		;;
-	ubnt,aircube-isp)
-		ucidef_set_interface_wan "eth1"
-		ucidef_add_switch "switch0" \
-			"0@eth0" "2:lan:1" "3:lan:3" "4:lan:2"
 		;;
 	ubnt,amplifi-router-hd)
 		ucidef_add_switch "switch0" \

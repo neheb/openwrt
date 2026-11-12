@@ -139,11 +139,6 @@
 };
 
 &eth1 {
-	/* Workaround: keep the Ethernet interfaces order/mapping correct
-	 * (GMAC0 -> eth0, GMAC1 -> eth1, same as in old ar71xx target)
-	 */
-	compatible = "qca,qca9530-eth", "syscon", "simple-mfd";
-
 	nvmem-cells = <&macaddr_art_0 1>;
 	nvmem-cell-names = "mac-address";
 };
@@ -157,4 +152,24 @@
 
 	nvmem-cells = <&macaddr_art_0 2>, <&cal_art_1000>;
 	nvmem-cell-names = "mac-address", "calibration";
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan1";
+};
+
+&switch_port2 {
+	status = "okay";
+	label = "lan2";
+};
+
+&switch_port3 {
+	status = "okay";
+	label = "lan3";
+};
+
+&switch_port4 {
+	status = "okay";
+	label = "lan4";
 };

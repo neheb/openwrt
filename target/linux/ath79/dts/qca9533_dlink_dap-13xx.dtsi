@@ -142,9 +142,7 @@
 	};
 };
 
-&eth0 {
-	status = "okay";
-
+&eth1 {
 	nvmem-cells = <&macaddr_mp_1 0>;
 	nvmem-cell-names = "mac-address";
 };
@@ -154,4 +152,24 @@
 
 	nvmem-cells = <&cal_art_1000>, <&macaddr_mp_13 0>;
 	nvmem-cell-names = "calibration", "mac-address";
+};
+
+&switch_port1 {
+	status = "okay";
+	label = "lan1";
+};
+
+&switch_port2 {
+	status = "okay";
+	label = "lan2";
+};
+
+&switch_port3 {
+	status = "okay";
+	label = "lan3";
+};
+
+&switch_port4 {
+	status = "okay";
+	label = "lan4";
 };

@@ -55,10 +55,6 @@
 };
 
 &eth1 {
-	/* Workaround: keep the Ethernet interfaces order/mapping correct
-	 * (GMAC0 -> eth0, GMAC1 -> eth1, same as in old ar71xx target) */
-	compatible = "qca,qca9530-eth", "syscon", "simple-mfd";
-
 	nvmem-cells = <&macaddr_art_1002 (-1)>;
 	nvmem-cell-names = "mac-address";
 };
@@ -85,4 +81,9 @@
 		gpios = <&gpio 17 GPIO_ACTIVE_LOW>;
 		debounce-interval = <60>;
 	};
+};
+
+&switch_port4 {
+	status = "okay";
+	label = "wan";
 };

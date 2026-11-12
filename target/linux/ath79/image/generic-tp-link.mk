@@ -9,6 +9,9 @@ define Device/niubi_nb-pr1
   DEVICE_PACKAGES := kmod-usb-core kmod-usb2 uboot-envtools
   TPLINK_BOARD_ID := NB-PR1
   BOARDNAME = NB-PR1
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += niubi_nb-pr1
 
@@ -241,6 +244,9 @@ define Device/tplink_archer-d50-v1
   TPLINK_FLASHLAYOUT := 8Mqca
   KERNEL_INITRAMFS := kernel-bin | append-dtb | lzma | \
 	tplink-v2-header -s -V "ver. 1.0"
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_archer-d50-v1
 
@@ -600,6 +606,9 @@ define Device/tplink_tl-mr6400-v1
   DEVICE_PACKAGES := kmod-usb2 kmod-usb-net-rndis \
 	kmod-usb-serial-option adb-enablemodem
   SUPPORTED_DEVICES += tl-mr6400
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_tl-mr6400-v1
 
@@ -837,6 +846,9 @@ define Device/tplink_tl-wr810n-v1
   TPLINK_HWID := 0x8100001
   DEVICE_PACKAGES := kmod-usb2 kmod-usb-ledtrig-usbport
   SUPPORTED_DEVICES += tl-wr810n
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_tl-wr810n-v1
 
@@ -848,6 +860,9 @@ define Device/tplink_tl-wr810n-v2
   TPLINK_HWID := 0x8100002
   SUPPORTED_DEVICES += tl-wr810n-v2
   DEFAULT := n
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_tl-wr810n-v2
 
@@ -866,6 +881,9 @@ define Device/tplink_tl-wr841hp-v3
   DEVICE_MODEL := TL-WR841HP
   DEVICE_VARIANT := v3
   TPLINK_HWID := 0x08411003
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_tl-wr841hp-v3
 
@@ -901,6 +919,9 @@ define Device/tplink_tl-wr842n-v3
   DEVICE_PACKAGES := kmod-usb2 kmod-usb-ledtrig-usbport
   TPLINK_HWID := 0x8420003
   SUPPORTED_DEVICES += tl-wr842n-v3
+  DEVICE_PACKAGES += kmod-dsa-ar9331
+  DEVICE_COMPAT_VERSION := 1.1
+  DEVICE_COMPAT_MESSAGE := Config cannot be migrated from swconfig to DSA
 endef
 TARGET_DEVICES += tplink_tl-wr842n-v3
 

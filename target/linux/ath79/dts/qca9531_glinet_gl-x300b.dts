@@ -157,3 +157,8 @@
 		led-active-low;
 	};
 };
+
+&switch_port4 {
+	status = "okay";
+	label = "lan";
+};

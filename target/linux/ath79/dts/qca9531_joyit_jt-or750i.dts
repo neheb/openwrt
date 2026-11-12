@@ -155,3 +155,18 @@
 	nvmem-cells = <&cal_art_1000>;
 	nvmem-cell-names = "calibration";
 };
+
+&switch_port2 {
+	status = "okay";
+	label = "lan3";
+};
+
+&switch_port3 {
+	status = "okay";
+	label = "lan2";
+};
+
+&switch_port4 {
+	status = "okay";
+	label = "lan1";
+};

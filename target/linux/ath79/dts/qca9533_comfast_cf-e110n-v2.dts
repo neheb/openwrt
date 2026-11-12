@@ -173,3 +173,8 @@
 		led-active-low;
 	};
 };
+
+&switch_port1 {
+	status = "okay";
+	label = "wan";
+};

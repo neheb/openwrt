@@ -27,7 +27,6 @@ avm,fritz450e|\
 glinet,6408|\
 glinet,6416|\
 glinet,gl-ar300m-lite|\
-glinet,gl-ar300m16|\
 pcs,cap324|\
 tplink,cpe605-v1|\
 tplink,cpe610-v1|\
@@ -36,20 +35,110 @@ tplink,tl-wa1201-v2|\
 ubnt,litebeam-m5-xw)
 	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth0"
 	;;
+alfa-network,n2q)
+	ucidef_set_led_netdev "lan2" "LAN2" "orange:lan2" "eth0"
+	ucidef_set_led_netdev "lan1" "LAN1" "orange:lan1" "lan1"
+	ucidef_set_rssimon "wlan0" "200000" "1"
+	ucidef_set_led_rssi "signal1" "SIGNAL1" "red:signal1" "wlan0" "1" "100"
+	ucidef_set_led_rssi "signal2" "SIGNAL2" "orange:signal2" "wlan0" "33" "100"
+	ucidef_set_led_rssi "signal3" "SIGNAL3" "green:signal3" "wlan0" "66" "100"
+	;;
+alfa-network,r36a)
+	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth0"
+	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "wan"
+	;;
+asus,rp-ac51)
+	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth1"
+	ucidef_set_led_netdev "wlan5g" "WLAN5G" "blue:wlan5G" "wlan0" "link"
+	;;
+comfast,cf-e110n-v2)
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth0"
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "wan"
+	ucidef_set_led_wlan "wlan" "WLAN" "green:wlan" "phy0tpt"
+	ucidef_set_rssimon "wlan0" "200000" "1"
+	ucidef_set_led_rssi "rssilow" "RSSILOW" "red:rssilow" "wlan0" "1" "100"
+	ucidef_set_led_rssi "rssimediumlow" "RSSIMEDIUMLOW" "red:rssimediumlow" "wlan0" "26" "100"
+	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:rssimediumhigh" "wlan0" "51" "100"
+	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "76" "100"
+	;;
+comfast,cf-e314n-v2)
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth0"
+	ucidef_set_rssimon "wlan0" "200000" "1"
+	ucidef_set_led_rssi "rssilow" "RSSILOW" "red:rssilow" "wlan0" "1" "100"
+	ucidef_set_led_rssi "rssimediumlow" "RSSIMEDIUMLOW" "red:rssimediumlow" "wlan0" "26" "100"
+	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:rssimediumhigh" "wlan0" "51" "100"
+	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "76" "100"
+	;;
+comfast,cf-e5)
+	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "lan"
+	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
+	ucidef_set_rssimon "wlan0" "200000" "1"
+	ucidef_set_led_rssi "rssilow" "RSSILOW" "blue:rssi0" "wlan0" "1" "100"
+	ucidef_set_led_rssi "rssimedium" "RSSIMEDIUM" "blue:rssi1" "wlan0" "33" "100"
+	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "blue:rssi2" "wlan0" "66" "100"
+	;;
+comfast,cf-e560ac)
+	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
+	ucidef_set_led_netdev "lan1" "LAN1" "blue:lan1" "lan1"
+	ucidef_set_led_netdev "lan2" "LAN2" "blue:lan2" "lan2"
+	ucidef_set_led_netdev "lan3" "LAN3" "blue:lan3" "lan3"
+	ucidef_set_led_netdev "lan4" "LAN4" "blue:lan4" "lan4"
+	;;
+comfast,cf-ew71-v2|\
+comfast,cf-ew72|\
+telco,t1)
+	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "lan"
+	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
+	;;
+engenius,ews511ap)
+	ucidef_set_led_netdev "lan1" "LAN1" "blue:lan1" "eth0"
+	ucidef_set_led_netdev "lan2" "LAN2" "blue:lan2" "eth1"
+	;;
+glinet,gl-ar300m16)
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth1"
+	;;
+glinet,gl-x300b|\
+glinet,gl-x750)
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
+	;;
+openmesh,om2p-hs-v4|\
+openmesh,om2p-v4)
+	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
+	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "lan"
+	;;
+qca,ap143-16m|\
+qca,ap143-8m|\
+tplink,tl-wr842n-v3)
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
+	ucidef_set_led_netdev "lan1" "LAN1" "green:lan1" "lan1"
+	ucidef_set_led_netdev "lan2" "LAN2" "green:lan2" "lan2"
+	ucidef_set_led_netdev "lan3" "LAN3" "green:lan3" "lan3"
+	ucidef_set_led_netdev "lan4" "LAN4" "green:lan4" "lan4"
+	;;
+qxwlan,e600g-v2-16m|\
+qxwlan,e600g-v2-8m|\
+qxwlan,e600gac-v2-16m|\
+qxwlan,e600gac-v2-8m)
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "lan"
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
+	;;
+tplink,archer-d50-v1)
+	ucidef_set_led_netdev "lan" "LAN" "white:lan" "br-lan"
+	ucidef_set_led_netdev "wan_data" "WAN Data" "white:internet" "wan" "tx rx"
+	ucidef_set_led_netdev "wan_link" "WAN Link" "white:wan" "wan" "link"
+	;;
+tplink,tl-mr6400-v1)
+	ucidef_set_led_netdev "lan" "LAN" "white:lan" "br-lan"
+	ucidef_set_led_netdev "wan" "WAN" "white:wan" "eth0"
+	ucidef_set_led_netdev "4g" "4G" "white:4g" "usb0"
+	;;
 tplink,tl-wdr6500-v2)
 	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
 	ucidef_set_led_switch "lan1" "LAN1" "green:lan1" "switch0" "0x02"
 	ucidef_set_led_switch "lan2" "LAN2" "green:lan2" "switch0" "0x04"
 	ucidef_set_led_switch "lan3" "LAN3" "green:lan3" "switch0" "0x08"
 	ucidef_set_led_switch "lan4" "LAN4" "green:lan4" "switch0" "0x10"
-	;;
-alfa-network,n2q)
-	ucidef_set_led_netdev "lan2" "LAN2" "orange:lan2" "eth1"
-	ucidef_set_led_switch "lan1" "LAN1" "orange:lan1" "switch0" "0x10"
-	ucidef_set_rssimon "wlan0" "200000" "1"
-	ucidef_set_led_rssi "signal1" "SIGNAL1" "red:signal1" "wlan0" "1" "100"
-	ucidef_set_led_rssi "signal2" "SIGNAL2" "orange:signal2" "wlan0" "33" "100"
-	ucidef_set_led_rssi "signal3" "SIGNAL3" "green:signal3" "wlan0" "66" "100"
 	;;
 alfa-network,n5q)
 	ucidef_set_led_netdev "lan2" "LAN2" "green:lan2" "eth1"
@@ -68,10 +157,6 @@ watchguard,ap300)
 	ucidef_set_led_netdev "lan_data" "LAN_DATA" "orange:lan_data" "eth0" "tx rx"
 	ucidef_set_led_netdev "lan_link" "LAN_LINK" "green:lan_link" "eth0" "link"
 	;;
-alfa-network,r36a)
-	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth0"
-	ucidef_set_led_switch "wan" "WAN" "blue:wan" "switch0" "0x10"
-	;;
 alfa-network,tube-2hq)
 	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth0"
 	ucidef_set_rssimon "wlan0" "200000" "1"
@@ -83,10 +168,6 @@ alfa-network,tube-2hq)
 asus,pl-ac56)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x3e"
 	ucidef_set_led_netdev "wlan5g" "WLAN5G" "green:wlan5g" "wlan0" "link"
-	;;
-asus,rp-ac51)
-	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth0"
-	ucidef_set_led_netdev "wlan5g" "WLAN5G" "blue:wlan5G" "wlan0" "link"
 	;;
 asus,rp-ac66)
 	ucidef_set_rssimon "wlan0" "200000" "1"
@@ -122,8 +203,7 @@ tplink,archer-c59-v1|\
 tplink,archer-c59-v2|\
 tplink,archer-c60-v1|\
 tplink,archer-c60-v2|\
-tplink,archer-c60-v3|\
-tplink,tl-wr841hp-v3)
+tplink,archer-c60-v3)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x1e"
 	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
 	;;
@@ -138,16 +218,6 @@ avm,fritzdvbc)
 buffalo,wzr-hp-g300nh-rb|\
 buffalo,wzr-hp-g300nh-s)
 	ucidef_set_led_netdev "router" "Router" "green:router" "eth1"
-	;;
-comfast,cf-e110n-v2)
-	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth1"
-	ucidef_set_led_switch "wan" "WAN" "green:wan" "switch0" "0x02"
-	ucidef_set_led_wlan "wlan" "WLAN" "green:wlan" "phy0tpt"
-	ucidef_set_rssimon "wlan0" "200000" "1"
-	ucidef_set_led_rssi "rssilow" "RSSILOW" "red:rssilow" "wlan0" "1" "100"
-	ucidef_set_led_rssi "rssimediumlow" "RSSIMEDIUMLOW" "red:rssimediumlow" "wlan0" "26" "100"
-	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:rssimediumhigh" "wlan0" "51" "100"
-	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "76" "100"
 	;;
 comfast,cf-e120a-v3)
 	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth1"
@@ -175,43 +245,16 @@ comfast,cf-e313ac)
 	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:rssimediumhigh" "wlan0" "51" "100"
 	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "76" "100"
 	;;
-comfast,cf-e314n-v2)
-	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
-	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth1"
-	ucidef_set_rssimon "wlan0" "200000" "1"
-	ucidef_set_led_rssi "rssilow" "RSSILOW" "red:rssilow" "wlan0" "1" "100"
-	ucidef_set_led_rssi "rssimediumlow" "RSSIMEDIUMLOW" "red:rssimediumlow" "wlan0" "26" "100"
-	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:rssimediumhigh" "wlan0" "51" "100"
-	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "76" "100"
-	;;
 comfast,cf-e375ac)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x04"
 	ucidef_set_led_switch "wan" "WAN" "red:wan" "switch0" "0x02"
 	;;
-comfast,cf-e5)
-	ucidef_set_led_switch "lan" "LAN" "blue:lan" "switch0" "0x02"
-	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth1"
-	ucidef_set_rssimon "wlan0" "200000" "1"
-	ucidef_set_led_rssi "rssilow" "RSSILOW" "blue:rssi0" "wlan0" "1" "100"
-	ucidef_set_led_rssi "rssimedium" "RSSIMEDIUM" "blue:rssi1" "wlan0" "33" "100"
-	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "blue:rssi2" "wlan0" "66" "100"
-	;;
-comfast,cf-e560ac)
-	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth1"
-	ucidef_set_led_switch "lan1" "LAN1" "blue:lan1" "switch0" "0x02"
-	ucidef_set_led_switch "lan2" "LAN2" "blue:lan2" "switch0" "0x04"
-	ucidef_set_led_switch "lan3" "LAN3" "blue:lan3" "switch0" "0x08"
-	ucidef_set_led_switch "lan4" "LAN4" "blue:lan4" "switch0" "0x10"
-	;;
-comfast,cf-ew71-v2|\
-comfast,cf-ew72|\
 openmesh,om2p-v2|\
 openmesh,om2p-hs-v1|\
 openmesh,om2p-hs-v2|\
 openmesh,om2p-hs-v3|\
 openmesh,om2p-lc|\
-openmesh,om5p|\
-telco,t1)
+openmesh,om5p)
 	ucidef_set_led_switch "lan" "LAN" "blue:lan" "switch0" "0x02"
 	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth1"
 	;;
@@ -267,26 +310,14 @@ engenius,enstationac-v1)
 	ucidef_set_led_rssi "rssimedium" "RSSIMEDIUM" "amber:rssimedium" "wlan0" "33" "100"
 	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:rssihigh" "wlan0" "67" "100"
 	;;
-engenius,ews511ap)
-	ucidef_set_led_netdev "lan1" "LAN1" "blue:lan1" "eth1"
-	ucidef_set_led_netdev "lan2" "LAN2" "blue:lan2" "eth0"
-	;;
 etactica,eg200)
 	ucidef_set_led_netdev "lan" "LAN" "red:eth0" "eth0"
 	ucidef_set_led_oneshot "modbus" "Modbus" "red:modbus" "100" "33"
 	;;
 glinet,gl-mifi|\
-qxwlan,e600g-v2-8m|\
-qxwlan,e600g-v2-16m|\
-qxwlan,e600gac-v2-8m|\
-qxwlan,e600gac-v2-16m|\
 qxwlan,e750a-v4-8m|\
 qxwlan,e750a-v4-16m)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x02"
-	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
-	;;
-glinet,gl-x300b|\
-glinet,gl-x750)
 	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
 	;;
 hak5,lan-turtle)
@@ -343,11 +374,6 @@ niubi,nb-pr1)
 	ucidef_set_led_default "status" "STATUS" "green:status" "0"
 	ucidef_set_led_wlan "wlan" "WLAN" "blue:wlan" "phy0tpt"
 	;;
-openmesh,om2p-v4|\
-openmesh,om2p-hs-v4)
-	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
-	ucidef_set_led_switch "lan" "LAN" "blue:lan" "switch0" "0x02"
-	;;
 openmesh,om2p-v1)
 	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth0"
 	ucidef_set_led_switch "lan" "LAN" "blue:lan" "switch0" "0x10"
@@ -366,14 +392,6 @@ pcs,cr3000)
 	ucidef_set_led_switch "lan2" "LAN2" "blue:lan2" "switch0" "0x08"
 	ucidef_set_led_switch "lan3" "LAN3" "blue:lan3" "switch0" "0x10"
 	ucidef_set_led_switch "lan4" "LAN4" "blue:lan4" "switch0" "0x02"
-	;;
-qca,ap143-8m|\
-qca,ap143-16m)
-	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
-	ucidef_set_led_switch "lan1" "LAN1" "green:lan1" "switch0" "0x02"
-	ucidef_set_led_switch "lan2" "LAN2" "green:lan2" "switch0" "0x04"
-	ucidef_set_led_switch "lan3" "LAN3" "green:lan3" "switch0" "0x08"
-	ucidef_set_led_switch "lan4" "LAN4" "green:lan4" "switch0" "0x10"
 	;;
 qihoo,c301)
 	ucidef_set_led_wlan "wlan" "WLAN" "green:wlan" "phy0tpt"
@@ -428,18 +446,12 @@ tplink,archer-c6-v2-us)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x3c"
 	ucidef_set_led_switch "wan" "WAN" "green:wan" "switch0" "0x02"
 	;;
-tplink,archer-c25-v1|\
-tplink,tl-wr842n-v3)
+tplink,archer-c25-v1)
 	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
 	ucidef_set_led_switch "lan1" "LAN1" "green:lan1" "switch0" "0x10"
 	ucidef_set_led_switch "lan2" "LAN2" "green:lan2" "switch0" "0x08"
 	ucidef_set_led_switch "lan3" "LAN3" "green:lan3" "switch0" "0x04"
 	ucidef_set_led_switch "lan4" "LAN4" "green:lan4" "switch0" "0x02"
-	;;
-tplink,archer-d50-v1)
-	ucidef_set_led_switch "lan" "LAN" "white:lan" "switch0" "0x1c"
-	ucidef_set_led_switch "wan_data" "WAN Data" "white:internet" "switch0" "0x02" "" "tx rx"
-	ucidef_set_led_switch "wan_link" "WAN Link" "white:wan" "switch0" "0x02" "" "link"
 	;;
 tplink,archer-d7-v1|\
 tplink,archer-d7b-v1)
@@ -479,11 +491,6 @@ tplink,re455-v1)
 	ucidef_set_led_netdev "lan_data" "LAN Data" "green:lan_data" "eth0" "tx rx"
 	ucidef_set_led_netdev "lan_link" "LAN Link" "green:lan_link" "eth0" "link"
 	;;
-tplink,tl-mr6400-v1)
-	ucidef_set_led_switch "lan" "LAN" "white:lan" "switch0" "0x0e"
-	ucidef_set_led_netdev "wan" "WAN" "white:wan" "eth1"
-	ucidef_set_led_netdev "4g" "4G" "white:4g" "usb0"
-	;;
 tplink,tl-wpa8630-v1)
 	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x3c"
 	;;
@@ -494,6 +501,10 @@ tplink,tl-wr842n-v2)
 	ucidef_set_led_switch "lan2" "LAN2" "green:lan2" "switch0" "0x08"
 	ucidef_set_led_switch "lan3" "LAN3" "green:lan3" "switch0" "0x10"
 	ucidef_set_led_switch "lan4" "LAN4" "green:lan4" "switch0" "0x02"
+	;;
+tplink,tl-wr841hp-v3)
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "br-lan"
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
 	;;
 tplink,tl-wr941hp-v1)
 	ucidef_set_led_netdev "wan" "WAN" "blue:wan" "eth1" "link tx rx"
@@ -537,7 +548,7 @@ ubnt,uk-ultra)
 	;;
 wallys,dr531)
 	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth0"
-	ucidef_set_led_switch "wan" "WAN" "green:wan" "switch0" "0x2"
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "wan"
 	ucidef_set_rssimon "wlan0" "200000" "1"
 	ucidef_set_led_rssi "sig1" "SIG1" "green:sig1" "wlan0" "1" "100"
 	ucidef_set_led_rssi "sig2" "SIG2" "green:sig2" "wlan0" "25" "100"
@@ -555,8 +566,8 @@ xiaomi,aiot-ac2350)
 	ucidef_set_led_switch "wan" "WAN" "blue:wan" "switch0" "0x02"
 	;;
 yuncore,a770)
-	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth1"
-	ucidef_set_led_switch "lan" "LAN" "green:lan" "switch0" "0x10"
+	ucidef_set_led_netdev "wan" "WAN" "green:wan" "eth0"
+	ucidef_set_led_netdev "lan" "LAN" "green:lan" "lan"
 	;;
 yuncore,cpe830)
 	ucidef_set_rssimon "wlan0" "200000" "1"

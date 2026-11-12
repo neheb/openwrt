@@ -155,3 +155,8 @@
 		pinctrl-single,bits = <0x4 0x0 0xff>;
 	};
 };
+
+&switch_port1 {
+	status = "okay";
+	label = "lan";
+};

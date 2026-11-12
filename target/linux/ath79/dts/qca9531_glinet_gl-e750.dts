@@ -147,10 +147,6 @@
 	nvmem-cell-names = "mac-address";
 };
 
-&eth1 {
-	compatible = "syscon", "simple-mfd";
-};
-
 &wmac {
 	status = "okay";
 
