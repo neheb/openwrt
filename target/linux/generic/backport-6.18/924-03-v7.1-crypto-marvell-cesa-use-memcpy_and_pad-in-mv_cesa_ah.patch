@@ -1,0 +1,27 @@
+From 914b0c68d4decebe52b31929f89364de32d0156e Mon Sep 17 00:00:00 2001
+From: Thorsten Blum <thorsten.blum@linux.dev>
+Date: Tue, 17 Mar 2026 17:52:57 +0100
+Subject: [PATCH] crypto: marvell/cesa - use memcpy_and_pad in
+ mv_cesa_ahash_export
+
+Replace memset() followed by memcpy() with memcpy_and_pad() to simplify
+the code and to write to 'cache' only once.
+
+Signed-off-by: Thorsten Blum <thorsten.blum@linux.dev>
+Signed-off-by: Herbert Xu <herbert@gondor.apana.org.au>
+---
+ drivers/crypto/marvell/cesa/hash.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -847,8 +847,7 @@ static int mv_cesa_ahash_export(struct a
+ 
+ 	*len = creq->len;
+ 	memcpy(hash, creq->state, digsize);
+-	memset(cache, 0, blocksize);
+-	memcpy(cache, creq->cache, creq->cache_ptr);
++	memcpy_and_pad(cache, blocksize, creq->cache, creq->cache_ptr, 0);
+ 
+ 	return 0;
+ }
