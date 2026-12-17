@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 17:46:36 -0800
+Subject: [PATCH] crypto: cesa - re-enable the hash algorithms
+
+Commit e845d2399a00 ("crypto: marvell/cesa - Disable hash algorithms")
+lowered the priority of all hash algorithms to 0 because they gave wrong
+results when invoked in parallel.
+
+The parallel failures came from mv_cesa_ahash_dma_free_cache() leaving
+req->cache set after returning the buffer to the DMA pool. A request
+reused across update() calls then freed the same buffer again on a later
+update that had no cached bytes, so the pool handed one buffer out to
+two requests at once. That is harmless single threaded, but with
+concurrent requests one request's cached partial block is overwritten
+by another's, producing wrong digests, and continued pool corruption
+eventually takes the machine down. Commit 23073a888ba1 ("crypto:
+marvell/cesa - Fix DMA cache leaks on hash setup errors") clears the
+pointer after the free and so fixes this as a side effect.
+
+Tested on an Armada 385 (WRT3200ACM, two engines) against the software
+implementations, with 4 to 8 threads, random lengths, scatterlist splits
+and update/final/finup/export/import sequences:
+
+ - with only that pointer clear reverted, wrong MD5/SHA1/HMAC digests
+   appear within milliseconds and the board locks up shortly after,
+   the same as the unpatched 6.12 driver;
+ - with it, and with the two padding fixes named below, about
+   2 million hashes over 5 minutes of mixed cipher and hash load, and
+   130000 more with lengths up to 140000 bytes, gave no wrong digest and
+   no failed request.
+
+The padding fixes are commit 38454d6ea34a ("crypto: cesa - hash the last
+full SRAM chunk before the padding") and commit f8b7b3989dca ("crypto:
+cesa - finish the HMAC outer hash when padding by hand").
+
+Restore the original priority of 300.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/hash.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -1058,7 +1058,7 @@ struct ahash_alg mv_md5_alg = {
+ 		.base = {
+ 			.cra_name = "md5",
+ 			.cra_driver_name = "mv-md5",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+@@ -1129,7 +1129,7 @@ struct ahash_alg mv_sha1_alg = {
+ 		.base = {
+ 			.cra_name = "sha1",
+ 			.cra_driver_name = "mv-sha1",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+@@ -1203,7 +1203,7 @@ struct ahash_alg mv_sha256_alg = {
+ 		.base = {
+ 			.cra_name = "sha256",
+ 			.cra_driver_name = "mv-sha256",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+@@ -1439,7 +1439,7 @@ struct ahash_alg mv_ahmac_md5_alg = {
+ 		.base = {
+ 			.cra_name = "hmac(md5)",
+ 			.cra_driver_name = "mv-hmac-md5",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+@@ -1511,7 +1511,7 @@ struct ahash_alg mv_ahmac_sha1_alg = {
+ 		.base = {
+ 			.cra_name = "hmac(sha1)",
+ 			.cra_driver_name = "mv-hmac-sha1",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+@@ -1583,7 +1583,7 @@ struct ahash_alg mv_ahmac_sha256_alg = {
+ 		.base = {
+ 			.cra_name = "hmac(sha256)",
+ 			.cra_driver_name = "mv-hmac-sha256",
+-			.cra_priority = 0,
++			.cra_priority = 300,
+ 			.cra_flags = CRYPTO_ALG_ASYNC |
+ 				     CRYPTO_ALG_ALLOCATES_MEMORY |
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,

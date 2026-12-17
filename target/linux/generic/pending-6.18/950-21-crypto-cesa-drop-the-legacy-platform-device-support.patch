@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sat, 12 Dec 2026 14:16:52 -0800
+Subject: [PATCH] crypto: cesa - drop the legacy platform device support
+
+The "mv_crypto" platform device ID matched the CESA device that the
+Orion, Dove and MV78xx0 board files registered. Commit cfaa75f0c08f
+("ARM: orion/dove/mv78xx0: remove all board files") removed the last of
+them, so the device always comes from the devicetree now. The only
+remaining "mv_crypto" name is the orion5x OF auxdata entry, and an OF
+device binds through the OF match table anyway.
+
+Drop the ID table and look the capabilities up from the match data
+unconditionally instead of defaulting to the Orion ones.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c | 17 ++++-------------
+ 1 file changed, 4 insertions(+), 13 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -445,7 +445,7 @@ static void mv_cesa_clear_affinity_hint(
+ 
+ static int mv_cesa_probe(struct platform_device *pdev)
+ {
+-	const struct mv_cesa_caps *caps = &orion_caps;
++	const struct mv_cesa_caps *caps;
+ 	const struct mbus_dram_target_info *dram;
+ 	struct device *dev = &pdev->dev;
+ 	struct mv_cesa_dev *cesa;
+@@ -458,11 +458,9 @@ static int mv_cesa_probe(struct platform
+ 		return -EEXIST;
+ 	}
+ 
+-	if (dev->of_node) {
+-		caps = of_device_get_match_data(dev);
+-		if (!caps)
+-			return -ENODEV;
+-	}
++	caps = of_device_get_match_data(dev);
++	if (!caps)
++		return -ENODEV;
+ 
+ 	cesa = devm_kzalloc(dev, struct_size(cesa, engines, caps->nengines),
+ 			GFP_KERNEL);
+@@ -595,16 +593,9 @@ static void mv_cesa_remove(struct platfo
+ 	spin_unlock(&cesa_lock);
+ }
+ 
+-static const struct platform_device_id mv_cesa_plat_id_table[] = {
+-	{ .name = "mv_crypto" },
+-	{ /* sentinel */ },
+-};
+-MODULE_DEVICE_TABLE(platform, mv_cesa_plat_id_table);
+-
+ static struct platform_driver marvell_cesa = {
+ 	.probe		= mv_cesa_probe,
+ 	.remove		= mv_cesa_remove,
+-	.id_table	= mv_cesa_plat_id_table,
+ 	.driver		= {
+ 		.name	= "marvell-cesa",
+ 		.of_match_table = mv_cesa_of_match_table,

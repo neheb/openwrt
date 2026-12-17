@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:43:04 -0800
+Subject: [PATCH] crypto: cesa - drop the skcipher exit hook
+
+The skcipher exit hook only wipes the transform context, which holds the
+key. crypto_destroy_tfm() already frees the whole transform, context
+included, with kfree_sensitive(). Remove the hook.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cipher.c | 13 -------------
+ 1 file changed, 13 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cipher.c
++++ b/drivers/crypto/marvell/cesa/cipher.c
+@@ -239,13 +239,6 @@ static const struct mv_cesa_req_ops mv_c
+ 	.complete = mv_cesa_skcipher_complete,
+ };
+ 
+-static void mv_cesa_skcipher_cra_exit(struct crypto_tfm *tfm)
+-{
+-	void *ctx = crypto_tfm_ctx(tfm);
+-
+-	memzero_explicit(ctx, tfm->__crt_alg->cra_ctxsize);
+-}
+-
+ static int mv_cesa_skcipher_cra_init(struct crypto_tfm *tfm)
+ {
+ 	struct mv_cesa_ctx *ctx = crypto_tfm_ctx(tfm);
+@@ -533,7 +526,6 @@ struct skcipher_alg mv_cesa_ecb_des_alg
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };
+ 
+@@ -584,7 +576,6 @@ struct skcipher_alg mv_cesa_cbc_des_alg
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };
+ 
+@@ -642,7 +633,6 @@ struct skcipher_alg mv_cesa_ecb_des3_ede
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };
+ 
+@@ -696,7 +686,6 @@ struct skcipher_alg mv_cesa_cbc_des3_ede
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };
+ 
+@@ -769,7 +758,6 @@ struct skcipher_alg mv_cesa_ecb_aes_alg
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };
+ 
+@@ -819,6 +807,5 @@ struct skcipher_alg mv_cesa_cbc_aes_alg
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+ 		.cra_init = mv_cesa_skcipher_cra_init,
+-		.cra_exit = mv_cesa_skcipher_cra_exit,
+ 	},
+ };

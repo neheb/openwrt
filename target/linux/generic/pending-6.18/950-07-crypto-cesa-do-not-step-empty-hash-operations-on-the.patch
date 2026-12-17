@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Wed, 2 Dec 2026 18:07:32 -0800
+Subject: [PATCH] crypto: cesa - do not step empty hash operations on the
+ non-TDMA path
+
+On engines without TDMA (Orion), mv_cesa_ahash_std_step() trims each
+step of a non-final update to whole blocks and leaves the partial tail
+for the next request. mv_cesa_ahash_std_process() asks for another step
+as long as source bytes are left, so when an update fills its last
+SRAM-sized step exactly and fewer than a block's worth of bytes remain,
+it steps once more: that step trims its data to nothing and starts a
+zero-length MAC operation, which corrupts the hash state. Multi-part
+hashes whose update ends that way are wrong, one-shot digests are not
+affected.
+
+Once less than a block is left on a non-final request, complete it and
+leave the remaining bytes to the cache, as for the last step.
+
+Fixes: f63601fd616a ("crypto: marvell/cesa - add a new driver for Marvell's CESA")
+Cc: stable@vger.kernel.org
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+Signed-off-by: Herbert Xu <herbert@gondor.apana.org.au>
+---
+ drivers/crypto/marvell/cesa/hash.c | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -297,10 +297,23 @@ static int mv_cesa_ahash_std_process(str
+ {
+ 	struct mv_cesa_ahash_req *creq = ahash_request_ctx(req);
+ 	struct mv_cesa_ahash_std_req *sreq = &creq->req.std;
++	unsigned int left;
+ 
+-	if (sreq->offset < (req->nbytes - creq->cache_ptr))
++	if (creq->last_req) {
++		if (sreq->offset < (req->nbytes - creq->cache_ptr))
++			return -EINPROGRESS;
++		return 0;
++	}
++
++	/*
++	 * Less than a block left: keep it in the cache for the next request
++	 * rather than stepping a zero-length operation.
++	 */
++	left = req->nbytes - sreq->offset;
++	if (left >= CESA_MAX_HASH_BLOCK_SIZE)
+ 		return -EINPROGRESS;
+ 
++	creq->cache_ptr = left;
+ 	return 0;
+ }
+ 

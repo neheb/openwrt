@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:42:33 -0800
+Subject: [PATCH] crypto: cesa - wait for the SRAM pool instead of ignoring it
+
+mv_cesa_get_sram() takes the engine SRAM from the gen_pool of the
+mmio-sram node referenced by marvell,crypto-srams, and only falls back
+to mapping a "reg" resource of its own for old device trees that lack
+the property. When the property is present but the pool is not
+registered yet, of_gen_pool_get() returns NULL and the driver takes the
+legacy path anyway, failing probe on a resource the node does not have
+instead of retrying later.
+
+This does not happen today: the driver selects SRAM, and the SRAM
+driver registers at postcore_initcall, so the pool is normally there
+before CESA probes. Do not rely on that ordering, which also breaks if
+the SRAM device itself defers or fails: defer probing when the property
+is present and the pool is not, so the reason shows up in
+devices_deferred instead of a misleading resource error.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -404,6 +404,15 @@ static int mv_cesa_get_sram(struct platf
+ 					engine);
+ 	}
+ 
++	/*
++	 * The SRAM is described by an mmio-sram node whose pool is not
++	 * registered yet: wait for it rather than falling back to a "reg"
++	 * entry the node does not have.
++	 */
++	if (of_property_present(cesa->dev->of_node, "marvell,crypto-srams"))
++		return dev_err_probe(cesa->dev, -EPROBE_DEFER,
++				     "SRAM pool %d not available\n", idx);
++
+ 	engine->sram = devm_platform_get_and_ioremap_resource(pdev, idx, &res);
+ 	if (IS_ERR(engine->sram))
+ 		return PTR_ERR(engine->sram);

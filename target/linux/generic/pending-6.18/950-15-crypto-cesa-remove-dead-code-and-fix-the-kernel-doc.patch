@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 18:00:18 -0800
+Subject: [PATCH] crypto: cesa - remove dead code and fix the kernel-doc
+
+ - drop the unused mv_cesa_engine.max_req_len, mv_cesa_dev.lock and
+   struct mv_cesa_sg_std_iter;
+ - make mv_cesa_req_needs_cleanup() return bool, which is how it is
+   used;
+ - name the size of the hand-made hash padding instead of passing 72
+   to dmam_pool_create();
+ - fix every kernel-doc warning in cesa.h: wrong or stale member names
+   (mv_cesa_hash_op_ctx, mv_cesa_caps, mv_cesa_skcipher_req), the
+   mv_cesa_hmac_ctx title, and undocumented members.
+
+No functional change.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c |  5 ++--
+ drivers/crypto/marvell/cesa/cesa.h | 41 ++++++++++++++----------------
+ 2 files changed, 21 insertions(+), 25 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -371,7 +371,8 @@ static int mv_cesa_dev_dma_init(struct m
+ 	if (!dma->cache_pool)
+ 		return -ENOMEM;
+ 
+-	dma->padding_pool = dmam_pool_create("cesa_padding", dev, 72, 1, 0);
++	dma->padding_pool = dmam_pool_create("cesa_padding", dev,
++					     CESA_HASH_MAX_PADDING_SIZE, 1, 0);
+ 	if (!dma->padding_pool)
+ 		return -ENOMEM;
+ 
+@@ -471,8 +472,6 @@ static int mv_cesa_probe(struct platform
+ 
+ 	cesa->sram_size = max(sram_size, CESA_SA_MIN_SRAM_SIZE);
+ 
+-	spin_lock_init(&cesa->lock);
+-
+ 	cesa->regs = devm_platform_ioremap_resource_byname(pdev, "regs");
+ 	if (IS_ERR(cesa->regs))
+ 		return PTR_ERR(cesa->regs);
+--- a/drivers/crypto/marvell/cesa/cesa.h
++++ b/drivers/crypto/marvell/cesa/cesa.h
+@@ -244,8 +244,8 @@ struct mv_cesa_skcipher_op_ctx {
+ 
+ /**
+  * struct mv_cesa_hash_op_ctx - hash or hmac operation context
+- * @key:	cipher key
+- * @iv:		cipher IV
++ * @iv:		hash IVs (inner and outer for HMAC)
++ * @hash:	hash result
+  *
+  * Context associated to an hash or hmac operation.
+  */
+@@ -285,7 +285,11 @@ struct mv_cesa_op_ctx {
+  * struct mv_cesa_tdma_desc - TDMA descriptor
+  * @byte_cnt:	number of bytes to transfer
+  * @src:	DMA address of the source
++ * @src_dma:	source address before mv_cesa_dma_prepare(): an offset in
++ *		the engine SRAM when CESA_TDMA_SRC_IN_SRAM is set
+  * @dst:	DMA address of the destination
++ * @dst_dma:	destination address before mv_cesa_dma_prepare(): an offset
++ *		in the engine SRAM when CESA_TDMA_DST_IN_SRAM is set
+  * @next_dma:	DMA address of the next TDMA descriptor
+  * @cur_dma:	DMA address of this TDMA descriptor
+  * @next:	pointer to the next TDMA descriptor
+@@ -373,7 +377,7 @@ struct mv_cesa_engine;
+ 
+ /**
+  * struct mv_cesa_caps - CESA device capabilities
+- * @engines:		number of engines
++ * @nengines:		number of engines
+  * @has_tdma:		whether this device has a TDMA block
+  * @cipher_algs:	supported cipher algorithms
+  * @ncipher_algs:	number of supported cipher algorithms
+@@ -420,7 +424,6 @@ struct mv_cesa_dev_dma {
+  * @req:		current crypto request
+  * @clk:		engine clk
+  * @zclk:		engine zclk
+- * @max_req_len:	maximum chunk length (useful to create the TDMA chain)
+  * @int_mask:		interrupt mask cache
+  * @cesa:		back-pointer to the parent CESA device
+  * @pool:		memory pool pointing to the memory region reserved in
+@@ -432,6 +435,7 @@ struct mv_cesa_dev_dma {
+  * @chain_sw:		list of the current tdma descriptors that will be
+  *			submitted to the hardware.
+  * @complete_queue:	fifo of the processed requests by the engine
++ * @irq:		engine interrupt
+  *
+  * Structure storing CESA engine information.
+  */
+@@ -447,7 +451,6 @@ struct mv_cesa_engine {
+ 	struct crypto_async_request *req;
+ 	struct clk *clk;
+ 	struct clk *zclk;
+-	size_t max_req_len;
+ 	u32 int_mask;
+ 	struct mv_cesa_dev *cesa;
+ 	struct gen_pool *pool;
+@@ -463,8 +466,8 @@ struct mv_cesa_engine {
+  * struct mv_cesa_dev - CESA device
+  * @caps:	device capabilities
+  * @regs:	device registers
++ * @dev:	underlying device
+  * @sram_size:	usable SRAM size
+- * @lock:	device lock
+  * @dma:	dma pools
+  * @list:	entry in the registered-device list
+  * @engines:	array of engines
+@@ -476,7 +479,6 @@ struct mv_cesa_dev {
+ 	void __iomem *regs;
+ 	struct device *dev;
+ 	unsigned int sram_size;
+-	spinlock_t lock;
+ 	struct mv_cesa_dev_dma *dma;
+ 	struct list_head list;
+ 	struct mv_cesa_engine engines[];
+@@ -522,7 +524,7 @@ struct mv_cesa_hash_ctx {
+ };
+ 
+ /**
+- * struct mv_cesa_hash_ctx - CESA hmac operation context
++ * struct mv_cesa_hmac_ctx - CESA hmac operation context
+  * @base:	base context structure
+  * @iv:		initialization vectors
+  * @outer:	software hash used to finish the outer hash when the engine
+@@ -557,21 +559,11 @@ struct mv_cesa_req {
+ };
+ 
+ /**
+- * struct mv_cesa_sg_std_iter - CESA scatter-gather iterator for standard
+- *				requests
+- * @iter:	sg mapping iterator
+- * @offset:	current offset in the SG entry mapped in memory
+- */
+-struct mv_cesa_sg_std_iter {
+-	struct sg_mapping_iter iter;
+-	unsigned int offset;
+-};
+-
+-/**
+  * struct mv_cesa_skcipher_std_req - cipher standard request
+  * @op:		operation context
+  * @offset:	current operation offset
+  * @size:	size of the crypto operation
++ * @skip_ctx:	the key and IV are already in SRAM, only copy the descriptor
+  */
+ struct mv_cesa_skcipher_std_req {
+ 	struct mv_cesa_op_ctx op;
+@@ -582,7 +574,8 @@ struct mv_cesa_skcipher_std_req {
+ 
+ /**
+  * struct mv_cesa_skcipher_req - cipher request
+- * @req:	type specific request information
++ * @base:	base request
++ * @std:	standard (non-TDMA) request state
+  * @src_nents:	number of entries in the src sg list
+  * @dst_nents:	number of entries in the dest sg list
+  */
+@@ -608,6 +601,7 @@ struct mv_cesa_ahash_std_req {
+  * struct mv_cesa_ahash_dma_req - DMA hash request
+  * @padding:		padding buffer
+  * @padding_dma:	DMA address of the padding buffer
++ * @cache:		DMA-able copy of the cache buffer
+  * @cache_dma:		DMA address of the cache buffer
+  */
+ struct mv_cesa_ahash_dma_req {
+@@ -619,13 +613,16 @@ struct mv_cesa_ahash_dma_req {
+ 
+ /**
+  * struct mv_cesa_ahash_req - hash request
++ * @base:		base request
+  * @req:		type specific request information
++ * @op_tmpl:		operation template, updated as fragments are issued
+  * @cache:		cache buffer
+  * @cache_ptr:		write pointer in the cache buffer
+  * @len:		hash total length
+  * @src_nents:		number of entries in the scatterlist
+  * @last_req:		define whether the current operation is the last one
+  *			or not
++ * @algo_le:		the digest is little endian (MD5)
+  * @hmac:		HMAC request: manual padding must account for the ipad
+  *			block and the outer hash is finished in software
+  * @sw_outer:		the driver padded the last request by hand, so the
+@@ -813,8 +810,8 @@ mv_cesa_select_engine(struct mv_cesa_dev
+  * Helper function that indicates whether a crypto request needs to be
+  * cleaned up or not after being enqueued using mv_cesa_queue_req().
+  */
+-static inline int mv_cesa_req_needs_cleanup(struct crypto_async_request *req,
+-					    int ret)
++static inline bool mv_cesa_req_needs_cleanup(struct crypto_async_request *req,
++					     int ret)
+ {
+ 	/*
+ 	 * The queue still had some space, the request was queued

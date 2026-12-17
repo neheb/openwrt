@@ -1,0 +1,270 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 17:56:58 -0800
+Subject: [PATCH] crypto: cesa - prepare HMAC keys with the library
+
+mv_cesa_ahmac_setkey() derives the HMAC inner and outer states by
+allocating an mv-md5/mv-sha1/mv-sha256 transform and running the ipad
+and opad blocks, plus the key itself when it is longer than a block,
+through the engine synchronously. That costs two or three hardware
+round trips per setkey, and it fails with -ENOENT whenever the driver's
+own hash is not registered.
+
+Use hmac_{md5,sha1,sha256}_preparekey() instead, as the chelsio driver
+does since commit 9c6ed103a757 ("crypto: chelsio - Use library to
+prepare HMAC keys"), and copy the resulting states into the context in
+the layout the engine expects. This removes about 130 lines.
+
+Tested on an Armada 385 (WRT3200ACM, 6.18 with this driver) against
+the software HMACs, with random key lengths from 1 to 100 bytes and a
+new key on about one request in 16: about 388000 digests each of
+HMAC-MD5, HMAC-SHA1 and HMAC-SHA256 under mixed cipher and hash load,
+no mismatch.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/Kconfig     |   3 +
+ drivers/crypto/marvell/cesa/hash.c | 183 ++++-------------------------
+ 2 files changed, 27 insertions(+), 159 deletions(-)
+
+--- a/drivers/crypto/marvell/Kconfig
++++ b/drivers/crypto/marvell/Kconfig
+@@ -10,6 +10,9 @@ config CRYPTO_DEV_MARVELL_CESA
+ 	depends on PLAT_ORION || ARCH_MVEBU || COMPILE_TEST
+ 	select CRYPTO_LIB_AES
+ 	select CRYPTO_LIB_DES
++	select CRYPTO_LIB_MD5
++	select CRYPTO_LIB_SHA1
++	select CRYPTO_LIB_SHA256
+ 	select CRYPTO_SKCIPHER
+ 	select CRYPTO_HASH
+ 	select CRYPTO_MD5
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -9,7 +9,6 @@
+  * Sebastian Andrzej Siewior < sebastian at breakpoint dot cc >
+  */
+ 
+-#include <crypto/hmac.h>
+ #include <crypto/md5.h>
+ #include <crypto/sha1.h>
+ #include <crypto/sha2.h>
+@@ -1231,134 +1230,6 @@ struct ahash_alg mv_sha256_alg = {
+ 	}
+ };
+ 
+-static int mv_cesa_ahmac_iv_state_init(struct ahash_request *req, u8 *pad,
+-				       void *state, unsigned int blocksize)
+-{
+-	DECLARE_CRYPTO_WAIT(result);
+-	struct scatterlist sg;
+-	int ret;
+-
+-	ahash_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG,
+-				   crypto_req_done, &result);
+-	sg_init_one(&sg, pad, blocksize);
+-	ahash_request_set_crypt(req, &sg, pad, blocksize);
+-
+-	ret = crypto_ahash_init(req);
+-	if (ret)
+-		return ret;
+-
+-	ret = crypto_ahash_update(req);
+-	ret = crypto_wait_req(ret, &result);
+-
+-	if (ret)
+-		return ret;
+-
+-	ret = crypto_ahash_export(req, state);
+-	if (ret)
+-		return ret;
+-
+-	return 0;
+-}
+-
+-static int mv_cesa_ahmac_pad_init(struct ahash_request *req,
+-				  const u8 *key, unsigned int keylen,
+-				  u8 *ipad, u8 *opad,
+-				  unsigned int blocksize)
+-{
+-	DECLARE_CRYPTO_WAIT(result);
+-	struct scatterlist sg;
+-	int ret;
+-	int i;
+-
+-	if (keylen <= blocksize) {
+-		memcpy(ipad, key, keylen);
+-	} else {
+-		u8 *keydup = kmemdup(key, keylen, GFP_KERNEL);
+-
+-		if (!keydup)
+-			return -ENOMEM;
+-
+-		ahash_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG,
+-					   crypto_req_done, &result);
+-		sg_init_one(&sg, keydup, keylen);
+-		ahash_request_set_crypt(req, &sg, ipad, keylen);
+-
+-		ret = crypto_ahash_digest(req);
+-		ret = crypto_wait_req(ret, &result);
+-
+-		/* Set the memory region to 0 to avoid any leak. */
+-		kfree_sensitive(keydup);
+-
+-		if (ret)
+-			return ret;
+-
+-		keylen = crypto_ahash_digestsize(crypto_ahash_reqtfm(req));
+-	}
+-
+-	memset(ipad + keylen, 0, blocksize - keylen);
+-	memcpy(opad, ipad, blocksize);
+-
+-	for (i = 0; i < blocksize; i++) {
+-		ipad[i] ^= HMAC_IPAD_VALUE;
+-		opad[i] ^= HMAC_OPAD_VALUE;
+-	}
+-
+-	return 0;
+-}
+-
+-static int mv_cesa_ahmac_setkey(const char *hash_alg_name,
+-				const u8 *key, unsigned int keylen,
+-				void *istate, void *ostate)
+-{
+-	struct ahash_request *req;
+-	struct crypto_ahash *tfm;
+-	unsigned int blocksize;
+-	u8 *ipad = NULL;
+-	u8 *opad;
+-	int ret;
+-
+-	tfm = crypto_alloc_ahash(hash_alg_name, 0, 0);
+-	if (IS_ERR(tfm))
+-		return PTR_ERR(tfm);
+-
+-	req = ahash_request_alloc(tfm, GFP_KERNEL);
+-	if (!req) {
+-		ret = -ENOMEM;
+-		goto free_ahash;
+-	}
+-
+-	crypto_ahash_clear_flags(tfm, ~0);
+-
+-	blocksize = crypto_tfm_alg_blocksize(crypto_ahash_tfm(tfm));
+-
+-	ipad = kcalloc(2, blocksize, GFP_KERNEL);
+-	if (!ipad) {
+-		ret = -ENOMEM;
+-		goto free_req;
+-	}
+-
+-	opad = ipad + blocksize;
+-
+-	ret = mv_cesa_ahmac_pad_init(req, key, keylen, ipad, opad, blocksize);
+-	if (ret)
+-		goto free_ipad;
+-
+-	ret = mv_cesa_ahmac_iv_state_init(req, ipad, istate, blocksize);
+-	if (ret)
+-		goto free_ipad;
+-
+-	ret = mv_cesa_ahmac_iv_state_init(req, opad, ostate, blocksize);
+-
+-free_ipad:
+-	kfree(ipad);
+-free_req:
+-	ahash_request_free(req);
+-free_ahash:
+-	crypto_free_ahash(tfm);
+-
+-	return ret;
+-}
+-
+ static int mv_cesa_ahmac_cra_init(struct crypto_tfm *tfm, const char *hash)
+ {
+ 	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(tfm);
+@@ -1418,19 +1289,17 @@ static int mv_cesa_ahmac_md5_setkey(stru
+ 				    unsigned int keylen)
+ {
+ 	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(crypto_ahash_tfm(tfm));
+-	struct md5_state istate, ostate;
+-	int ret, i;
+-
+-	ret = mv_cesa_ahmac_setkey("mv-md5", key, keylen, &istate, &ostate);
+-	if (ret)
+-		return ret;
++	struct hmac_md5_key k;
++	int i;
+ 
+-	for (i = 0; i < ARRAY_SIZE(istate.hash); i++)
+-		ctx->iv[i] = cpu_to_be32(istate.hash[i]);
++	hmac_md5_preparekey(&k, key, keylen);
+ 
+-	for (i = 0; i < ARRAY_SIZE(ostate.hash); i++)
+-		ctx->iv[i + 8] = cpu_to_be32(ostate.hash[i]);
++	for (i = 0; i < ARRAY_SIZE(k.istate.h); i++) {
++		ctx->iv[i] = cpu_to_be32(k.istate.h[i]);
++		ctx->iv[i + 8] = cpu_to_be32(k.ostate.h[i]);
++	}
+ 
++	hmac_md5_zeroize_key(&k);
+ 	return 0;
+ }
+ 
+@@ -1490,19 +1359,17 @@ static int mv_cesa_ahmac_sha1_setkey(str
+ 				     unsigned int keylen)
+ {
+ 	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(crypto_ahash_tfm(tfm));
+-	struct sha1_state istate, ostate;
+-	int ret, i;
+-
+-	ret = mv_cesa_ahmac_setkey("mv-sha1", key, keylen, &istate, &ostate);
+-	if (ret)
+-		return ret;
++	struct hmac_sha1_key k;
++	int i;
+ 
+-	for (i = 0; i < ARRAY_SIZE(istate.state); i++)
+-		ctx->iv[i] = cpu_to_be32(istate.state[i]);
++	hmac_sha1_preparekey(&k, key, keylen);
+ 
+-	for (i = 0; i < ARRAY_SIZE(ostate.state); i++)
+-		ctx->iv[i + 8] = cpu_to_be32(ostate.state[i]);
++	for (i = 0; i < ARRAY_SIZE(k.istate.h); i++) {
++		ctx->iv[i] = cpu_to_be32(k.istate.h[i]);
++		ctx->iv[i + 8] = cpu_to_be32(k.ostate.h[i]);
++	}
+ 
++	hmac_sha1_zeroize_key(&k);
+ 	return 0;
+ }
+ 
+@@ -1549,19 +1416,17 @@ static int mv_cesa_ahmac_sha256_setkey(s
+ 				       unsigned int keylen)
+ {
+ 	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(crypto_ahash_tfm(tfm));
+-	struct sha256_state istate, ostate;
+-	int ret, i;
+-
+-	ret = mv_cesa_ahmac_setkey("mv-sha256", key, keylen, &istate, &ostate);
+-	if (ret)
+-		return ret;
++	struct hmac_sha256_key k;
++	int i;
+ 
+-	for (i = 0; i < ARRAY_SIZE(istate.state); i++)
+-		ctx->iv[i] = cpu_to_be32(istate.state[i]);
++	hmac_sha256_preparekey(&k, key, keylen);
+ 
+-	for (i = 0; i < ARRAY_SIZE(ostate.state); i++)
+-		ctx->iv[i + 8] = cpu_to_be32(ostate.state[i]);
++	for (i = 0; i < ARRAY_SIZE(k.key.istate.h); i++) {
++		ctx->iv[i] = cpu_to_be32(k.key.istate.h[i]);
++		ctx->iv[i + 8] = cpu_to_be32(k.key.ostate.h[i]);
++	}
+ 
++	hmac_sha256_zeroize_key(&k);
+ 	return 0;
+ }
+ 

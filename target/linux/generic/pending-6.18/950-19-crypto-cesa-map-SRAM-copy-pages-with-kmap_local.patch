@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:43:03 -0800
+Subject: [PATCH] crypto: cesa - map SRAM copy pages with kmap_local
+
+mv_cesa_sg_copy() copies between request scatterlists and the engine
+SRAM for engines without TDMA. It maps the pages with SG_MITER_ATOMIC,
+i.e. kmap_atomic(), which also disables preemption and page faults,
+although nothing in the copy needs that and the mapping never outlives
+the function. Use SG_MITER_LOCAL.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/tdma.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/drivers/crypto/marvell/cesa/tdma.c
++++ b/drivers/crypto/marvell/cesa/tdma.c
+@@ -367,7 +367,7 @@ size_t mv_cesa_sg_copy(struct mv_cesa_en
+ 		       unsigned int sram_off, size_t buflen, off_t skip,
+ 		       bool to_sram)
+ {
+-	unsigned int sg_flags = SG_MITER_ATOMIC;
++	unsigned int sg_flags = SG_MITER_LOCAL;
+ 	struct sg_mapping_iter miter;
+ 	unsigned int offset = 0;
+ 
