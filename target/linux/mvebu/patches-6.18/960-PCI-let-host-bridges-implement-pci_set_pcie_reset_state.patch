@@ -1,0 +1,38 @@
+From: Rosen Penev <rosenp@gmail.com>
+Subject: [PATCH] PCI: Let host bridges implement pci_set_pcie_reset_state()
+
+pci_set_pcie_reset_state() lets a driver request a fundamental (warm)
+reset of its device, for devices that a hot reset doesn't reset fully,
+but only powerpc implements it. Add an optional host bridge op for it, so
+that a controller driver can drive PERST# of the device below a Root
+Port.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+--- a/include/linux/pci.h
++++ b/include/linux/pci.h
+@@ -616,6 +616,10 @@
+ 	void (*release_fn)(struct pci_host_bridge *);
+ 	int (*enable_device)(struct pci_host_bridge *bridge, struct pci_dev *dev);
+ 	void (*disable_device)(struct pci_host_bridge *bridge, struct pci_dev *dev);
++	/* Fundamental reset of a device, see pci_set_pcie_reset_state() */
++	int (*set_pcie_reset_state)(struct pci_host_bridge *bridge,
++				    struct pci_dev *dev,
++				    enum pcie_reset_state state);
+ 	void		*release_data;
+ 	unsigned int	ignore_reset_delay:1;	/* For entire hierarchy */
+ 	unsigned int	no_ext_tags:1;		/* No Extended Tags */
+--- a/drivers/pci/pci.c
++++ b/drivers/pci/pci.c
+@@ -2273,6 +2273,11 @@
+ int __weak pcibios_set_pcie_reset_state(struct pci_dev *dev,
+ 					enum pcie_reset_state state)
+ {
++	struct pci_host_bridge *host = pci_find_host_bridge(dev->bus);
++
++	if (host->set_pcie_reset_state)
++		return host->set_pcie_reset_state(host, dev, state);
++
+ 	return -EINVAL;
+ }
+ 
