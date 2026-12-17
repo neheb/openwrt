@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:42:52 -0800
+Subject: [PATCH] crypto: cesa - do not log malformed requests
+
+A request whose scatterlist is shorter than its length is a caller bug
+that the request already fails with sg_nents_for_len()'s error. Logging
+it with dev_err() for every such request lets a caller flood the log,
+and the messages lack a trailing newline. Just return the error.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cipher.c | 8 ++------
+ drivers/crypto/marvell/cesa/hash.c   | 4 +---
+ 2 files changed, 3 insertions(+), 9 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cipher.c
++++ b/drivers/crypto/marvell/cesa/cipher.c
+@@ -426,15 +426,11 @@ static int mv_cesa_skcipher_req_init(str
+ 		return -EINVAL;
+ 
+ 	creq->src_nents = sg_nents_for_len(req->src, req->cryptlen);
+-	if (creq->src_nents < 0) {
+-		dev_err(cesa->dev, "Invalid number of src SG");
++	if (creq->src_nents < 0)
+ 		return creq->src_nents;
+-	}
+ 	creq->dst_nents = sg_nents_for_len(req->dst, req->cryptlen);
+-	if (creq->dst_nents < 0) {
+-		dev_err(cesa->dev, "Invalid number of dst SG");
++	if (creq->dst_nents < 0)
+ 		return creq->dst_nents;
+-	}
+ 
+ 	mv_cesa_update_op_cfg(tmpl, CESA_SA_DESC_CFG_OP_CRYPT_ONLY,
+ 			      CESA_SA_DESC_CFG_OP_MSK);
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -860,10 +860,8 @@ static int mv_cesa_ahash_req_init(struct
+ 	struct mv_cesa_dev *cesa = mv_cesa_ahash_cesa(req);
+ 
+ 	creq->src_nents = sg_nents_for_len(req->src, req->nbytes);
+-	if (creq->src_nents < 0) {
+-		dev_err(cesa->dev, "Invalid number of src SG");
++	if (creq->src_nents < 0)
+ 		return creq->src_nents;
+-	}
+ 
+ 	*cached = mv_cesa_ahash_cache_req(req);
+ 

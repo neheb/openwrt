@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:42:44 -0800
+Subject: [PATCH] crypto: cesa - report probe errors properly
+
+ - return -ENODEV instead of the kernel-internal -ENOTSUPP when the
+   device tree node has no match data;
+ - use dev_err_probe() for the engine clocks, which can defer, so that
+   a failure is logged and a deferral is recorded instead of probe
+   failing silently.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -464,7 +464,7 @@ static int mv_cesa_probe(struct platform
+ 	if (dev->of_node) {
+ 		caps = of_device_get_match_data(dev);
+ 		if (!caps)
+-			return -ENOTSUPP;
++			return -ENODEV;
+ 	}
+ 
+ 	cesa = devm_kzalloc(dev, struct_size(cesa, engines, caps->nengines),
+@@ -520,13 +520,16 @@ static int mv_cesa_probe(struct platform
+ 		if (IS_ERR(engine->clk)) {
+ 			engine->clk = devm_clk_get_optional_enabled(dev, NULL);
+ 			if (IS_ERR(engine->clk))
+-				return PTR_ERR(engine->clk);
++				return dev_err_probe(dev, PTR_ERR(engine->clk),
++						     "failed to get engine %d clock\n",
++						     i);
+ 		}
+ 
+ 		snprintf(res_name, sizeof(res_name), "cesaz%u", i);
+ 		engine->zclk = devm_clk_get_optional_enabled(dev, res_name);
+ 		if (IS_ERR(engine->zclk))
+-			return PTR_ERR(engine->zclk);
++			return dev_err_probe(dev, PTR_ERR(engine->zclk),
++					     "failed to get engine %d zclk\n", i);
+ 
+ 		engine->regs = cesa->regs + CESA_ENGINE_OFF(i);
+ 

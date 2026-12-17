@@ -1,0 +1,159 @@
+From fb4ccd3d321f890c87e74c5937a74ece822f47e6 Mon Sep 17 00:00:00 2001
+From: Thomas Huth <thuth@redhat.com>
+Date: Mon, 28 Sep 2026 10:30:54 +0200
+Subject: [PATCH] lib/crypto: sha2: Provide functions for zeroizing SHA2
+ hmac_sha* structures
+
+In certain cases crypto code functions need to zeroize their local SHA2
+hmac_sha*_key or hmac_sha*_ctx structures after use to avoid leaking
+sensitive material on the stack.
+Provide hmac_sha*_zeroize_key() and hmac_sha*_zeroize_ctx() helper
+functions that can be used with __cleanup() to automatically zeroize
+the structure when it goes out of scope.
+
+Reviewed-by: Namjae Jeon <linkinjeon@kernel.org>
+Signed-off-by: Thomas Huth <thuth@redhat.com>
+Link: https://patch.msgid.link/20260928083055.104266-3-thuth@redhat.com
+Signed-off-by: Eric Biggers <ebiggers@kernel.org>
+---
+ include/crypto/sha2.h | 73 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 73 insertions(+)
+
+--- a/include/crypto/sha2.h
++++ b/include/crypto/sha2.h
+@@ -7,6 +7,7 @@
+ #define _CRYPTO_SHA2_H
+ 
+ #include <linux/types.h>
++#include <linux/string.h>
+ 
+ #define SHA224_DIGEST_SIZE	28
+ #define SHA224_BLOCK_SIZE	64
+@@ -211,6 +212,15 @@ struct hmac_sha224_key {
+ };
+ 
+ /**
++ * hmac_sha224_zeroize_key() - Zeroize an hmac_sha224_key structure
++ * @key: The hmac_sha224_key to zeroize
++ */
++static inline void hmac_sha224_zeroize_key(struct hmac_sha224_key *key)
++{
++	memzero_explicit(key, sizeof(*key));
++}
++
++/**
+  * struct hmac_sha224_ctx - Context for computing HMAC-SHA224 of a message
+  * @ctx: private
+  */
+@@ -219,6 +229,15 @@ struct hmac_sha224_ctx {
+ };
+ 
+ /**
++ * hmac_sha224_zeroize_ctx() - Zeroize an hmac_sha224_ctx structure
++ * @ctx: The hmac_sha224_ctx context to zeroize
++ */
++static inline void hmac_sha224_zeroize_ctx(struct hmac_sha224_ctx *ctx)
++{
++	memzero_explicit(ctx, sizeof(*ctx));
++}
++
++/**
+  * hmac_sha224_preparekey() - Prepare a key for HMAC-SHA224
+  * @key: (output) the key structure to initialize
+  * @raw_key: the raw HMAC-SHA224 key
+@@ -412,6 +431,15 @@ struct hmac_sha256_key {
+ };
+ 
+ /**
++ * hmac_sha256_zeroize_key() - Zeroize an hmac_sha256_key structure
++ * @key: The hmac_sha256_key to zeroize
++ */
++static inline void hmac_sha256_zeroize_key(struct hmac_sha256_key *key)
++{
++	memzero_explicit(key, sizeof(*key));
++}
++
++/**
+  * struct hmac_sha256_ctx - Context for computing HMAC-SHA256 of a message
+  * @ctx: private
+  */
+@@ -420,6 +448,15 @@ struct hmac_sha256_ctx {
+ };
+ 
+ /**
++ * hmac_sha256_zeroize_ctx() - Zeroize an hmac_sha256_ctx structure
++ * @ctx: The hmac_sha256_ctx context to zeroize
++ */
++static inline void hmac_sha256_zeroize_ctx(struct hmac_sha256_ctx *ctx)
++{
++	memzero_explicit(ctx, sizeof(*ctx));
++}
++
++/**
+  * hmac_sha256_preparekey() - Prepare a key for HMAC-SHA256
+  * @key: (output) the key structure to initialize
+  * @raw_key: the raw HMAC-SHA256 key
+@@ -619,6 +656,15 @@ struct hmac_sha384_key {
+ };
+ 
+ /**
++ * hmac_sha384_zeroize_key() - Zeroize an hmac_sha384_key structure
++ * @key: The hmac_sha384_key to zeroize
++ */
++static inline void hmac_sha384_zeroize_key(struct hmac_sha384_key *key)
++{
++	memzero_explicit(key, sizeof(*key));
++}
++
++/**
+  * struct hmac_sha384_ctx - Context for computing HMAC-SHA384 of a message
+  * @ctx: private
+  */
+@@ -627,6 +673,15 @@ struct hmac_sha384_ctx {
+ };
+ 
+ /**
++ * hmac_sha384_zeroize_ctx() - Zeroize an hmac_sha384_ctx structure
++ * @ctx: The hmac_sha384_ctx context to zeroize
++ */
++static inline void hmac_sha384_zeroize_ctx(struct hmac_sha384_ctx *ctx)
++{
++	memzero_explicit(ctx, sizeof(*ctx));
++}
++
++/**
+  * hmac_sha384_preparekey() - Prepare a key for HMAC-SHA384
+  * @key: (output) the key structure to initialize
+  * @raw_key: the raw HMAC-SHA384 key
+@@ -792,6 +847,15 @@ struct hmac_sha512_key {
+ };
+ 
+ /**
++ * hmac_sha512_zeroize_key() - Zeroize an hmac_sha512_key structure
++ * @key: The hmac_sha512_key to zeroize
++ */
++static inline void hmac_sha512_zeroize_key(struct hmac_sha512_key *key)
++{
++	memzero_explicit(key, sizeof(*key));
++}
++
++/**
+  * struct hmac_sha512_ctx - Context for computing HMAC-SHA512 of a message
+  * @ctx: private
+  */
+@@ -800,6 +864,15 @@ struct hmac_sha512_ctx {
+ };
+ 
+ /**
++ * hmac_sha512_zeroize_ctx() - Zeroize an hmac_sha512_ctx structure
++ * @ctx: The hmac_sha512_ctx context to zeroize
++ */
++static inline void hmac_sha512_zeroize_ctx(struct hmac_sha512_ctx *ctx)
++{
++	memzero_explicit(ctx, sizeof(*ctx));
++}
++
++/**
+  * hmac_sha512_preparekey() - Prepare a key for HMAC-SHA512
+  * @key: (output) the key structure to initialize
+  * @raw_key: the raw HMAC-SHA512 key

@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Fri, 27 Nov 2026 19:43:15 -0800
+Subject: [PATCH] crypto: cesa - trim includes and boilerplate
+
+ - drop <linux/kthread.h>, <linux/of_platform.h> and <linux/of_irq.h>,
+   which nothing uses;
+ - use the "GPL" module license string, "GPL v2" is only kept for
+   compatibility;
+ - drop the message announcing a successful probe.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -17,7 +17,6 @@
+ #include <linux/interrupt.h>
+ #include <linux/list.h>
+ #include <linux/io.h>
+-#include <linux/kthread.h>
+ #include <linux/mbus.h>
+ #include <linux/minmax.h>
+ #include <linux/platform_device.h>
+@@ -27,8 +26,6 @@
+ #include <linux/module.h>
+ #include <linux/clk.h>
+ #include <linux/of.h>
+-#include <linux/of_platform.h>
+-#include <linux/of_irq.h>
+ 
+ #include "cesa.h"
+ 
+@@ -584,8 +581,6 @@ static int mv_cesa_probe(struct platform
+ 		return ret;
+ 	}
+ 
+-	dev_info(dev, "CESA device successfully registered\n");
+-
+ 	return 0;
+ }
+ 
+@@ -621,4 +616,4 @@ module_platform_driver(marvell_cesa);
+ MODULE_AUTHOR("Boris Brezillon <boris.brezillon@free-electrons.com>");
+ MODULE_AUTHOR("Arnaud Ebalard <arno@natisbad.org>");
+ MODULE_DESCRIPTION("Support for Marvell's cryptographic engine");
+-MODULE_LICENSE("GPL v2");
++MODULE_LICENSE("GPL");
