@@ -1,0 +1,74 @@
+From: Rosen Penev <rosenp@gmail.com>
+Subject: [PATCH] PCI: mvebu: Implement warm reset with PERST#
+
+The Marvell 88W8864 and 88W8964 Wi-Fi chips only return to their boot
+ROM on PERST# or power-on, not on a hot reset, so mwlwifi can't download
+the firmware again once it has run (e.g. after the driver is reloaded).
+Implement the host bridge's set_pcie_reset_state op for ports with a
+reset GPIO: pcie_warm_reset asserts PERST#, pcie_deassert_reset releases
+it, waits reset-delay-us as at power-up and then for the link.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+--- a/drivers/pci/controller/pci-mvebu.c
++++ b/drivers/pci/controller/pci-mvebu.c
+@@ -14,6 +14,7 @@
+ #include <linux/gpio/consumer.h>
+ #include <linux/init.h>
+ #include <linux/irqchip/chained_irq.h>
++#include <linux/iopoll.h>
+ #include <linux/irqdomain.h>
+ #include <linux/mbus.h>
+ #include <linux/slab.h>
+@@ -1399,6 +1400,43 @@
+ }
+ 
+ /*
++ * Fundamental (warm) reset of the device below a Root Port with PERST#, for
++ * drivers of devices that a hot reset doesn't reset fully. The device's
++ * driver saves and restores its config space around the reset.
++ */
++static int mvebu_pcie_set_pcie_reset_state(struct pci_host_bridge *bridge,
++					   struct pci_dev *dev,
++					   enum pcie_reset_state state)
++{
++	struct mvebu_pcie *pcie = pci_host_bridge_priv(bridge);
++	struct pci_dev *rp = pci_upstream_bridge(dev);
++	u32 reset_udelay = PCI_PM_D3COLD_WAIT * 1000;
++	struct mvebu_pcie_port *port;
++	bool up;
++
++	if (!rp || !pci_is_root_bus(rp->bus))
++		return -ENOTTY;
++
++	port = mvebu_pcie_find_port(pcie, rp->bus, rp->devfn);
++	if (!port || !port->reset_gpio)
++		return -ENOTTY;
++
++	switch (state) {
++	case pcie_warm_reset:
++		gpiod_set_value_cansleep(port->reset_gpio, 1);
++		return 0;
++	case pcie_deassert_reset:
++		gpiod_set_value_cansleep(port->reset_gpio, 0);
++		of_property_read_u32(port->dn, "reset-delay-us", &reset_udelay);
++		msleep(reset_udelay / 1000);
++		return read_poll_timeout(mvebu_pcie_link_up, up, up, 1000,
++					 USEC_PER_SEC, false, port);
++	default:
++		return -EINVAL;
++	}
++}
++
++/*
+  * devm_of_pci_get_host_bridge_resources() only sets up translatable resources,
+  * so we need extra resource setup parsing our special DT properties encoding
+  * the MEM and IO apertures.
+@@ -1621,6 +1659,7 @@
+ 	bridge->child_ops = &mvebu_pcie_child_ops;
+ 	bridge->align_resource = mvebu_pcie_align_resource;
+ 	bridge->map_irq = mvebu_pcie_map_irq;
++	bridge->set_pcie_reset_state = mvebu_pcie_set_pcie_reset_state;
+ 
+ 	return pci_host_probe(bridge);
+ }
