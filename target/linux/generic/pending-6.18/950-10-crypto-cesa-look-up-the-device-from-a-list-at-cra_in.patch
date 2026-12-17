@@ -1,0 +1,703 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sat, 3 Oct 2026 15:07:44 -0700
+Subject: [PATCH] crypto: cesa - look up the device from a list at cra_init
+
+The CESA driver keeps its device in a global, non-static cesa_dev
+pointer, and every request path reads it for the DMA pools, the
+capabilities and the SRAM size. Nothing ties a transform to the device
+it was created for: the pointer is published before the algorithms are
+registered and cleared after they are unregistered, and every user
+assumes it is still valid at that moment.
+
+Replace it with the usual crypto-driver list. Probe publishes the
+device, cra_init() snapshots it into the transform context, and request
+paths, TDMA chains and the cache and padding pools use that pointer, so
+the per-request code no longer depends on global state and the global
+symbol goes away. A second device is still refused, now with the check
+done under the list lock so two probes cannot both pass it.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cesa.c   | 35 +++++++++++--
+ drivers/crypto/marvell/cesa/cesa.h   | 38 ++++++++++----
+ drivers/crypto/marvell/cesa/cipher.c | 54 ++++++++++++--------
+ drivers/crypto/marvell/cesa/hash.c   | 75 ++++++++++++++++++----------
+ drivers/crypto/marvell/cesa/tdma.c   |  8 +--
+ 5 files changed, 142 insertions(+), 68 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cesa.c
++++ b/drivers/crypto/marvell/cesa/cesa.c
+@@ -15,6 +15,7 @@
+ #include <linux/dma-mapping.h>
+ #include <linux/genalloc.h>
+ #include <linux/interrupt.h>
++#include <linux/list.h>
+ #include <linux/io.h>
+ #include <linux/kthread.h>
+ #include <linux/mbus.h>
+@@ -22,6 +23,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/scatterlist.h>
+ #include <linux/slab.h>
++#include <linux/spinlock.h>
+ #include <linux/module.h>
+ #include <linux/clk.h>
+ #include <linux/of.h>
+@@ -33,7 +35,19 @@
+ /* Limit of the crypto queue before reaching the backlog */
+ #define CESA_CRYPTO_DEFAULT_MAX_QLEN 128
+ 
+-struct mv_cesa_dev *cesa_dev;
++static LIST_HEAD(cesa_list);
++static DEFINE_SPINLOCK(cesa_lock);
++
++struct mv_cesa_dev *mv_cesa_first_dev(void)
++{
++	struct mv_cesa_dev *cesa;
++
++	spin_lock(&cesa_lock);
++	cesa = list_first_entry_or_null(&cesa_list, struct mv_cesa_dev, list);
++	spin_unlock(&cesa_lock);
++
++	return cesa;
++}
+ 
+ struct crypto_async_request *
+ mv_cesa_dequeue_req_locked(struct mv_cesa_engine *engine,
+@@ -432,7 +446,7 @@ static int mv_cesa_probe(struct platform
+ 	int irq, ret, i, cpu;
+ 	u32 sram_size;
+ 
+-	if (cesa_dev) {
++	if (mv_cesa_first_dev()) {
+ 		dev_err(&pdev->dev, "Only one CESA device authorized\n");
+ 		return -EEXIST;
+ 	}
+@@ -542,11 +556,20 @@ static int mv_cesa_probe(struct platform
+ 		INIT_LIST_HEAD(&engine->complete_queue);
+ 	}
+ 
+-	cesa_dev = cesa;
++	spin_lock(&cesa_lock);
++	if (!list_empty(&cesa_list)) {
++		spin_unlock(&cesa_lock);
++		dev_err(dev, "Only one CESA device authorized\n");
++		return -EEXIST;
++	}
++	list_add_tail(&cesa->list, &cesa_list);
++	spin_unlock(&cesa_lock);
+ 
+ 	ret = mv_cesa_add_algs(cesa);
+ 	if (ret) {
+-		cesa_dev = NULL;
++		spin_lock(&cesa_lock);
++		list_del(&cesa->list);
++		spin_unlock(&cesa_lock);
+ 		return ret;
+ 	}
+ 
+@@ -561,7 +584,9 @@ static void mv_cesa_remove(struct platfo
+ 
+ 	mv_cesa_remove_algs(cesa);
+ 
+-	cesa_dev = NULL;
++	spin_lock(&cesa_lock);
++	list_del(&cesa->list);
++	spin_unlock(&cesa_lock);
+ }
+ 
+ static const struct platform_device_id mv_cesa_plat_id_table[] = {
+--- a/drivers/crypto/marvell/cesa/cesa.h
++++ b/drivers/crypto/marvell/cesa/cesa.h
+@@ -7,6 +7,7 @@
+ 
+ #include <linux/dma-direction.h>
+ #include <linux/dmapool.h>
++#include <linux/list.h>
+ 
+ #define CESA_ENGINE_OFF(i)			(((i) * 0x2000))
+ 
+@@ -193,8 +194,6 @@
+ 		    ((CESA_SA_MAC_OIV_SRAM_OFFSET + (offset)) << 16))
+ 
+ #define CESA_SA_SRAM_SIZE			2048
+-#define CESA_SA_SRAM_PAYLOAD_SIZE		(cesa_dev->sram_size - \
+-						 CESA_SA_DATA_SRAM_OFFSET)
+ 
+ #define CESA_SA_DEFAULT_SRAM_SIZE		2048
+ #define CESA_SA_MIN_SRAM_SIZE			1024
+@@ -343,6 +342,7 @@ struct mv_cesa_sg_dma_iter {
+  * @offset:	current position in the crypto operation
+  * @op_len:	sub-operation length (the crypto engine can only act on 2kb
+  *		chunks)
++ * @max_op_len:	maximum sub-operation length, i.e. the usable SRAM payload
+  *
+  * Iterator used to create a TDMA chain for a given crypto operation.
+  */
+@@ -350,18 +350,23 @@ struct mv_cesa_dma_iter {
+ 	unsigned int len;
+ 	unsigned int offset;
+ 	unsigned int op_len;
++	unsigned int max_op_len;
+ };
+ 
++struct mv_cesa_dev;
++
+ /**
+  * struct mv_cesa_tdma_chain - TDMA chain
+  * @first:	first entry in the TDMA chain
+  * @last:	last entry in the TDMA chain
++ * @cesa:	CESA device the descriptors are allocated from
+  *
+  * Stores a TDMA chain for a specific crypto operation.
+  */
+ struct mv_cesa_tdma_chain {
+ 	struct mv_cesa_tdma_desc *first;
+ 	struct mv_cesa_tdma_desc *last;
++	struct mv_cesa_dev *cesa;
+ };
+ 
+ struct mv_cesa_engine;
+@@ -461,6 +466,7 @@ struct mv_cesa_engine {
+  * @sram_size:	usable SRAM size
+  * @lock:	device lock
+  * @dma:	dma pools
++ * @list:	entry in the registered-device list
+  * @engines:	array of engines
+  *
+  * Structure storing CESA device information.
+@@ -472,6 +478,7 @@ struct mv_cesa_dev {
+ 	unsigned int sram_size;
+ 	spinlock_t lock;
+ 	struct mv_cesa_dev_dma *dma;
++	struct list_head list;
+ 	struct mv_cesa_engine engines[];
+ };
+ 
+@@ -495,11 +502,13 @@ struct mv_cesa_req_ops {
+ /**
+  * struct mv_cesa_ctx - CESA operation context
+  * @ops:	crypto operations
++ * @cesa:	CESA device this transform was allocated from
+  *
+  * Base context structure inherited by operation specific ones.
+  */
+ struct mv_cesa_ctx {
+ 	const struct mv_cesa_req_ops *ops;
++	struct mv_cesa_dev *cesa;
+ };
+ 
+ /**
+@@ -643,8 +652,13 @@ struct mv_cesa_ahash_req {
+ 
+ /* CESA functions */
+ 
+-extern struct mv_cesa_dev *cesa_dev;
++struct mv_cesa_dev *mv_cesa_first_dev(void);
+ 
++static inline unsigned int
++mv_cesa_sram_payload_size(struct mv_cesa_dev *cesa)
++{
++	return cesa->sram_size - CESA_SA_DATA_SRAM_OFFSET;
++}
+ 
+ static inline void
+ mv_cesa_engine_enqueue_complete_request(struct mv_cesa_engine *engine,
+@@ -753,14 +767,15 @@ struct crypto_async_request *
+ mv_cesa_dequeue_req_locked(struct mv_cesa_engine *engine,
+ 			   struct crypto_async_request **backlog);
+ 
+-static inline struct mv_cesa_engine *mv_cesa_select_engine(int weight)
++static inline struct mv_cesa_engine *
++mv_cesa_select_engine(struct mv_cesa_dev *cesa, int weight)
+ {
+ 	int i;
+ 	u32 min_load = U32_MAX;
+ 	struct mv_cesa_engine *selected = NULL;
+ 
+-	for (i = 0; i < cesa_dev->caps->nengines; i++) {
+-		struct mv_cesa_engine *engine = cesa_dev->engines + i;
++	for (i = 0; i < cesa->caps->nengines; i++) {
++		struct mv_cesa_engine *engine = cesa->engines + i;
+ 		u32 load = atomic_read(&engine->load);
+ 
+ 		if (load < min_load) {
+@@ -804,10 +819,12 @@ static inline int mv_cesa_req_needs_clea
+ /* TDMA functions */
+ 
+ static inline void mv_cesa_req_dma_iter_init(struct mv_cesa_dma_iter *iter,
++					     struct mv_cesa_dev *cesa,
+ 					     unsigned int len)
+ {
+ 	iter->len = len;
+-	iter->op_len = min(len, CESA_SA_SRAM_PAYLOAD_SIZE);
++	iter->max_op_len = mv_cesa_sram_payload_size(cesa);
++	iter->op_len = min(len, iter->max_op_len);
+ 	iter->offset = 0;
+ }
+ 
+@@ -836,8 +853,7 @@ bool mv_cesa_req_dma_iter_next_transfer(
+ static inline bool mv_cesa_req_dma_iter_next_op(struct mv_cesa_dma_iter *iter)
+ {
+ 	iter->offset += iter->op_len;
+-	iter->op_len = min(iter->len - iter->offset,
+-			   CESA_SA_SRAM_PAYLOAD_SIZE);
++	iter->op_len = min(iter->len - iter->offset, iter->max_op_len);
+ 
+ 	return iter->op_len;
+ }
+@@ -865,9 +881,11 @@ int mv_cesa_tdma_process(struct mv_cesa_
+ 
+ 
+ static inline void
+-mv_cesa_tdma_desc_iter_init(struct mv_cesa_tdma_chain *chain)
++mv_cesa_tdma_desc_iter_init(struct mv_cesa_tdma_chain *chain,
++			    struct mv_cesa_dev *cesa)
+ {
+ 	memset(chain, 0, sizeof(*chain));
++	chain->cesa = cesa;
+ }
+ 
+ int mv_cesa_dma_add_result_op(struct mv_cesa_tdma_chain *chain, dma_addr_t src,
+--- a/drivers/crypto/marvell/cesa/cipher.c
++++ b/drivers/crypto/marvell/cesa/cipher.c
+@@ -37,11 +37,20 @@ struct mv_cesa_skcipher_dma_iter {
+ 	struct mv_cesa_sg_dma_iter dst;
+ };
+ 
++static inline struct mv_cesa_dev *
++mv_cesa_skcipher_cesa(struct skcipher_request *req)
++{
++	struct mv_cesa_ctx *ctx = crypto_tfm_ctx(req->base.tfm);
++
++	return ctx->cesa;
++}
++
+ static inline void
+ mv_cesa_skcipher_req_iter_init(struct mv_cesa_skcipher_dma_iter *iter,
+ 			       struct skcipher_request *req)
+ {
+-	mv_cesa_req_dma_iter_init(&iter->base, req->cryptlen);
++	mv_cesa_req_dma_iter_init(&iter->base, mv_cesa_skcipher_cesa(req),
++				  req->cryptlen);
+ 	mv_cesa_sg_dma_iter_init(&iter->src, req->src, DMA_TO_DEVICE);
+ 	mv_cesa_sg_dma_iter_init(&iter->dst, req->dst, DMA_FROM_DEVICE);
+ }
+@@ -59,15 +68,13 @@ static inline void
+ mv_cesa_skcipher_dma_cleanup(struct skcipher_request *req)
+ {
+ 	struct mv_cesa_skcipher_req *creq = skcipher_request_ctx(req);
++	struct device *dev = mv_cesa_skcipher_cesa(req)->dev;
+ 
+ 	if (req->dst != req->src) {
+-		dma_unmap_sg(cesa_dev->dev, req->dst, creq->dst_nents,
+-			     DMA_FROM_DEVICE);
+-		dma_unmap_sg(cesa_dev->dev, req->src, creq->src_nents,
+-			     DMA_TO_DEVICE);
++		dma_unmap_sg(dev, req->dst, creq->dst_nents, DMA_FROM_DEVICE);
++		dma_unmap_sg(dev, req->src, creq->src_nents, DMA_TO_DEVICE);
+ 	} else {
+-		dma_unmap_sg(cesa_dev->dev, req->src, creq->src_nents,
+-			     DMA_BIDIRECTIONAL);
++		dma_unmap_sg(dev, req->src, creq->src_nents, DMA_BIDIRECTIONAL);
+ 	}
+ 	mv_cesa_dma_cleanup(&creq->base);
+ }
+@@ -88,8 +95,8 @@ static void mv_cesa_skcipher_std_step(st
+ 	struct mv_cesa_skcipher_req *creq = skcipher_request_ctx(req);
+ 	struct mv_cesa_skcipher_std_req *sreq = &creq->std;
+ 	struct mv_cesa_engine *engine = creq->base.engine;
+-	size_t  len = min_t(size_t, req->cryptlen - sreq->offset,
+-			    CESA_SA_SRAM_PAYLOAD_SIZE);
++	size_t payload_size = mv_cesa_sram_payload_size(engine->cesa);
++	size_t len = min_t(size_t, req->cryptlen - sreq->offset, payload_size);
+ 
+ 	/*
+ 	 * The op is copied to SRAM below, in full for the first chunk only:
+@@ -251,6 +258,9 @@ static int mv_cesa_skcipher_cra_init(str
+ {
+ 	struct mv_cesa_ctx *ctx = crypto_tfm_ctx(tfm);
+ 
++	ctx->cesa = mv_cesa_first_dev();
++	if (!ctx->cesa)
++		return -ENODEV;
+ 	ctx->ops = &mv_cesa_skcipher_req_ops;
+ 
+ 	crypto_skcipher_set_reqsize(__crypto_skcipher_cast(tfm),
+@@ -318,33 +328,31 @@ static int mv_cesa_skcipher_dma_req_init
+ 	gfp_t flags = (req->base.flags & CRYPTO_TFM_REQ_MAY_SLEEP) ?
+ 		      GFP_KERNEL : GFP_ATOMIC;
+ 	struct mv_cesa_req *basereq = &creq->base;
++	struct mv_cesa_dev *cesa = mv_cesa_skcipher_cesa(req);
+ 	struct mv_cesa_skcipher_dma_iter iter;
+ 	bool skip_ctx = false;
+ 	int ret;
+ 
+-	basereq->chain.first = NULL;
+-	basereq->chain.last = NULL;
++	mv_cesa_tdma_desc_iter_init(&basereq->chain, cesa);
+ 
+ 	if (req->src != req->dst) {
+-		ret = dma_map_sg(cesa_dev->dev, req->src, creq->src_nents,
++		ret = dma_map_sg(cesa->dev, req->src, creq->src_nents,
+ 				 DMA_TO_DEVICE);
+ 		if (!ret)
+ 			return -ENOMEM;
+ 
+-		ret = dma_map_sg(cesa_dev->dev, req->dst, creq->dst_nents,
++		ret = dma_map_sg(cesa->dev, req->dst, creq->dst_nents,
+ 				 DMA_FROM_DEVICE);
+ 		if (!ret) {
+ 			ret = -ENOMEM;
+ 			goto err_unmap_src;
+ 		}
+ 	} else {
+-		ret = dma_map_sg(cesa_dev->dev, req->src, creq->src_nents,
++		ret = dma_map_sg(cesa->dev, req->src, creq->src_nents,
+ 				 DMA_BIDIRECTIONAL);
+ 		if (!ret)
+ 			return -ENOMEM;
+ 	}
+-
+-	mv_cesa_tdma_desc_iter_init(&basereq->chain);
+ 	mv_cesa_skcipher_req_iter_init(&iter, req);
+ 
+ 	do {
+@@ -395,11 +403,11 @@ static int mv_cesa_skcipher_dma_req_init
+ err_free_tdma:
+ 	mv_cesa_dma_cleanup(basereq);
+ 	if (req->dst != req->src)
+-		dma_unmap_sg(cesa_dev->dev, req->dst, creq->dst_nents,
++		dma_unmap_sg(cesa->dev, req->dst, creq->dst_nents,
+ 			     DMA_FROM_DEVICE);
+ 
+ err_unmap_src:
+-	dma_unmap_sg(cesa_dev->dev, req->src, creq->src_nents,
++	dma_unmap_sg(cesa->dev, req->src, creq->src_nents,
+ 		     req->dst != req->src ? DMA_TO_DEVICE : DMA_BIDIRECTIONAL);
+ 
+ 	return ret;
+@@ -426,6 +434,7 @@ static int mv_cesa_skcipher_req_init(str
+ {
+ 	struct mv_cesa_skcipher_req *creq = skcipher_request_ctx(req);
+ 	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
++	struct mv_cesa_dev *cesa = mv_cesa_skcipher_cesa(req);
+ 	unsigned int blksize = crypto_skcipher_blocksize(tfm);
+ 	int ret;
+ 
+@@ -434,19 +443,19 @@ static int mv_cesa_skcipher_req_init(str
+ 
+ 	creq->src_nents = sg_nents_for_len(req->src, req->cryptlen);
+ 	if (creq->src_nents < 0) {
+-		dev_err(cesa_dev->dev, "Invalid number of src SG");
++		dev_err(cesa->dev, "Invalid number of src SG");
+ 		return creq->src_nents;
+ 	}
+ 	creq->dst_nents = sg_nents_for_len(req->dst, req->cryptlen);
+ 	if (creq->dst_nents < 0) {
+-		dev_err(cesa_dev->dev, "Invalid number of dst SG");
++		dev_err(cesa->dev, "Invalid number of dst SG");
+ 		return creq->dst_nents;
+ 	}
+ 
+ 	mv_cesa_update_op_cfg(tmpl, CESA_SA_DESC_CFG_OP_CRYPT_ONLY,
+ 			      CESA_SA_DESC_CFG_OP_MSK);
+ 
+-	if (cesa_dev->caps->has_tdma)
++	if (cesa->caps->has_tdma)
+ 		ret = mv_cesa_skcipher_dma_req_init(req, tmpl);
+ 	else
+ 		ret = mv_cesa_skcipher_std_req_init(req, tmpl);
+@@ -468,7 +477,8 @@ static int mv_cesa_skcipher_queue_req(st
+ 	if (ret)
+ 		return ret;
+ 
+-	engine = mv_cesa_select_engine(req->cryptlen);
++	engine = mv_cesa_select_engine(mv_cesa_skcipher_cesa(req),
++				       req->cryptlen);
+ 	mv_cesa_skcipher_prepare(&req->base, engine);
+ 
+ 	ret = mv_cesa_queue_req(&req->base, &creq->base);
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -23,6 +23,14 @@ struct mv_cesa_ahash_dma_iter {
+ 	struct mv_cesa_sg_dma_iter src;
+ };
+ 
++static inline struct mv_cesa_dev *
++mv_cesa_ahash_cesa(struct ahash_request *req)
++{
++	struct mv_cesa_ctx *ctx = crypto_tfm_ctx(req->base.tfm);
++
++	return ctx->cesa;
++}
++
+ static inline void
+ mv_cesa_ahash_req_iter_init(struct mv_cesa_ahash_dma_iter *iter,
+ 			    struct ahash_request *req)
+@@ -33,7 +41,7 @@ mv_cesa_ahash_req_iter_init(struct mv_ce
+ 	if (!creq->last_req)
+ 		len &= ~CESA_HASH_BLOCK_SIZE_MSK;
+ 
+-	mv_cesa_req_dma_iter_init(&iter->base, len);
++	mv_cesa_req_dma_iter_init(&iter->base, mv_cesa_ahash_cesa(req), len);
+ 	mv_cesa_sg_dma_iter_init(&iter->src, req->src, DMA_TO_DEVICE);
+ 	iter->src.op_offset = creq->cache_ptr;
+ }
+@@ -47,9 +55,10 @@ mv_cesa_ahash_req_iter_next_op(struct mv
+ }
+ 
+ static inline int
+-mv_cesa_ahash_dma_alloc_cache(struct mv_cesa_ahash_dma_req *req, gfp_t flags)
++mv_cesa_ahash_dma_alloc_cache(struct mv_cesa_dev *cesa,
++			      struct mv_cesa_ahash_dma_req *req, gfp_t flags)
+ {
+-	req->cache = dma_pool_alloc(cesa_dev->dma->cache_pool, flags,
++	req->cache = dma_pool_alloc(cesa->dma->cache_pool, flags,
+ 				    &req->cache_dma);
+ 	if (!req->cache)
+ 		return -ENOMEM;
+@@ -58,23 +67,24 @@ mv_cesa_ahash_dma_alloc_cache(struct mv_
+ }
+ 
+ static inline void
+-mv_cesa_ahash_dma_free_cache(struct mv_cesa_ahash_dma_req *req)
++mv_cesa_ahash_dma_free_cache(struct mv_cesa_dev *cesa,
++			     struct mv_cesa_ahash_dma_req *req)
+ {
+ 	if (!req->cache)
+ 		return;
+ 
+-	dma_pool_free(cesa_dev->dma->cache_pool, req->cache,
+-		      req->cache_dma);
++	dma_pool_free(cesa->dma->cache_pool, req->cache, req->cache_dma);
+ 	req->cache = NULL;
+ }
+ 
+-static int mv_cesa_ahash_dma_alloc_padding(struct mv_cesa_ahash_dma_req *req,
++static int mv_cesa_ahash_dma_alloc_padding(struct mv_cesa_dev *cesa,
++					   struct mv_cesa_ahash_dma_req *req,
+ 					   gfp_t flags)
+ {
+ 	if (req->padding)
+ 		return 0;
+ 
+-	req->padding = dma_pool_alloc(cesa_dev->dma->padding_pool, flags,
++	req->padding = dma_pool_alloc(cesa->dma->padding_pool, flags,
+ 				      &req->padding_dma);
+ 	if (!req->padding)
+ 		return -ENOMEM;
+@@ -82,12 +92,13 @@ static int mv_cesa_ahash_dma_alloc_paddi
+ 	return 0;
+ }
+ 
+-static void mv_cesa_ahash_dma_free_padding(struct mv_cesa_ahash_dma_req *req)
++static void mv_cesa_ahash_dma_free_padding(struct mv_cesa_dev *cesa,
++					   struct mv_cesa_ahash_dma_req *req)
+ {
+ 	if (!req->padding)
+ 		return;
+ 
+-	dma_pool_free(cesa_dev->dma->padding_pool, req->padding,
++	dma_pool_free(cesa->dma->padding_pool, req->padding,
+ 		      req->padding_dma);
+ 	req->padding = NULL;
+ }
+@@ -96,15 +107,16 @@ static inline void mv_cesa_ahash_dma_las
+ {
+ 	struct mv_cesa_ahash_req *creq = ahash_request_ctx(req);
+ 
+-	mv_cesa_ahash_dma_free_padding(&creq->req.dma);
++	mv_cesa_ahash_dma_free_padding(mv_cesa_ahash_cesa(req), &creq->req.dma);
+ }
+ 
+ static inline void mv_cesa_ahash_dma_cleanup(struct ahash_request *req)
+ {
+ 	struct mv_cesa_ahash_req *creq = ahash_request_ctx(req);
+ 
+-	dma_unmap_sg(cesa_dev->dev, req->src, creq->src_nents, DMA_TO_DEVICE);
+-	mv_cesa_ahash_dma_free_cache(&creq->req.dma);
++	dma_unmap_sg(mv_cesa_ahash_cesa(req)->dev, req->src, creq->src_nents,
++		     DMA_TO_DEVICE);
++	mv_cesa_ahash_dma_free_cache(mv_cesa_ahash_cesa(req), &creq->req.dma);
+ 	mv_cesa_dma_cleanup(&creq->base);
+ }
+ 
+@@ -174,10 +186,11 @@ static void mv_cesa_ahash_std_step(struc
+ 	struct mv_cesa_engine *engine = creq->base.engine;
+ 	struct mv_cesa_op_ctx *op;
+ 	unsigned int new_cache_ptr = 0;
++	unsigned int payload_size = mv_cesa_sram_payload_size(engine->cesa);
+ 	u8 padding[CESA_HASH_MAX_PADDING_SIZE];
+ 	bool final;
+ 	u32 frag_mode;
+-	size_t  len;
++	size_t len;
+ 	unsigned int digsize;
+ 	int i;
+ 
+@@ -206,7 +219,7 @@ static void mv_cesa_ahash_std_step(struc
+ 	}
+ 
+ 	len = min_t(size_t, req->nbytes + creq->cache_ptr - sreq->offset,
+-		    CESA_SA_SRAM_PAYLOAD_SIZE);
++		    payload_size);
+ 
+ 	if (!creq->last_req) {
+ 		new_cache_ptr = len & CESA_HASH_BLOCK_SIZE_MSK;
+@@ -240,7 +253,7 @@ static void mv_cesa_ahash_std_step(struc
+ 		} else {
+ 			int trailerlen = mv_cesa_ahash_pad_len(creq) + 8;
+ 
+-			if (len + trailerlen > CESA_SA_SRAM_PAYLOAD_SIZE) {
++			if (len + trailerlen > payload_size) {
+ 				/*
+ 				 * No room for the padding: hash the whole
+ 				 * blocks now and carry the partial one over
+@@ -559,6 +572,9 @@ static inline int mv_cesa_ahash_cra_init
+ {
+ 	struct mv_cesa_hash_ctx *ctx = crypto_tfm_ctx(tfm);
+ 
++	ctx->base.cesa = mv_cesa_first_dev();
++	if (!ctx->base.cesa)
++		return -ENODEV;
+ 	ctx->base.ops = &mv_cesa_ahash_req_ops;
+ 
+ 	crypto_ahash_set_reqsize(__crypto_ahash_cast(tfm),
+@@ -627,7 +643,7 @@ mv_cesa_ahash_dma_add_cache(struct mv_ce
+ 	if (!creq->cache_ptr)
+ 		return 0;
+ 
+-	ret = mv_cesa_ahash_dma_alloc_cache(ahashdreq, flags);
++	ret = mv_cesa_ahash_dma_alloc_cache(chain->cesa, ahashdreq, flags);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -682,13 +698,14 @@ mv_cesa_ahash_dma_last_req(struct mv_ces
+ 	 * no data outstanding. Manually generate the padding, adding it
+ 	 * as a "mid" fragment.
+ 	 */
+-	ret = mv_cesa_ahash_dma_alloc_padding(ahashdreq, flags);
++	ret = mv_cesa_ahash_dma_alloc_padding(chain->cesa, ahashdreq, flags);
+ 	if (ret)
+ 		return ERR_PTR(ret);
+ 
+ 	trailerlen = mv_cesa_ahash_pad_req(creq, ahashdreq->padding);
+ 
+-	len = min(CESA_SA_SRAM_PAYLOAD_SIZE - frag_len, trailerlen);
++	len = min(mv_cesa_sram_payload_size(chain->cesa) - frag_len,
++		  trailerlen);
+ 	if (len) {
+ 		ret = mv_cesa_dma_add_data_transfer(chain,
+ 						CESA_SA_DATA_SRAM_OFFSET +
+@@ -740,6 +757,7 @@ static int mv_cesa_ahash_dma_req_init(st
+ 	gfp_t flags = (req->base.flags & CRYPTO_TFM_REQ_MAY_SLEEP) ?
+ 		      GFP_KERNEL : GFP_ATOMIC;
+ 	struct mv_cesa_req *basereq = &creq->base;
++	struct mv_cesa_dev *cesa = mv_cesa_ahash_cesa(req);
+ 	struct mv_cesa_ahash_dma_iter iter;
+ 	struct mv_cesa_op_ctx *op = NULL;
+ 	unsigned int frag_len;
+@@ -747,22 +765,19 @@ static int mv_cesa_ahash_dma_req_init(st
+ 	int ret;
+ 	u32 type;
+ 
+-	basereq->chain.first = NULL;
+-	basereq->chain.last = NULL;
++	mv_cesa_tdma_desc_iter_init(&basereq->chain, cesa);
+ 
+ 	if (!mv_cesa_mac_op_is_first_frag(&creq->op_tmpl))
+ 		set_state = true;
+ 
+ 	if (creq->src_nents) {
+-		ret = dma_map_sg(cesa_dev->dev, req->src, creq->src_nents,
++		ret = dma_map_sg(cesa->dev, req->src, creq->src_nents,
+ 				 DMA_TO_DEVICE);
+ 		if (!ret) {
+ 			ret = -ENOMEM;
+ 			goto err;
+ 		}
+ 	}
+-
+-	mv_cesa_tdma_desc_iter_init(&basereq->chain);
+ 	mv_cesa_ahash_req_iter_init(&iter, req);
+ 
+ 	/*
+@@ -870,10 +885,11 @@ err:
+ static int mv_cesa_ahash_req_init(struct ahash_request *req, bool *cached)
+ {
+ 	struct mv_cesa_ahash_req *creq = ahash_request_ctx(req);
++	struct mv_cesa_dev *cesa = mv_cesa_ahash_cesa(req);
+ 
+ 	creq->src_nents = sg_nents_for_len(req->src, req->nbytes);
+ 	if (creq->src_nents < 0) {
+-		dev_err(cesa_dev->dev, "Invalid number of src SG");
++		dev_err(cesa->dev, "Invalid number of src SG");
+ 		return creq->src_nents;
+ 	}
+ 
+@@ -882,7 +898,7 @@ static int mv_cesa_ahash_req_init(struct
+ 	if (*cached)
+ 		return 0;
+ 
+-	if (cesa_dev->caps->has_tdma)
++	if (cesa->caps->has_tdma)
+ 		return mv_cesa_ahash_dma_req_init(req);
+ 	else
+ 		return 0;
+@@ -902,7 +918,7 @@ static int mv_cesa_ahash_queue_req(struc
+ 	if (cached)
+ 		return 0;
+ 
+-	engine = mv_cesa_select_engine(req->nbytes);
++	engine = mv_cesa_select_engine(mv_cesa_ahash_cesa(req), req->nbytes);
+ 	mv_cesa_ahash_prepare(&req->base, engine);
+ 
+ 	ret = mv_cesa_queue_req(&req->base, &creq->base);
+@@ -1351,6 +1367,11 @@ static int mv_cesa_ahmac_cra_init(struct
+ 	if (IS_ERR(ctx->outer))
+ 		return PTR_ERR(ctx->outer);
+ 
++	ctx->base.cesa = mv_cesa_first_dev();
++	if (!ctx->base.cesa) {
++		crypto_free_shash(ctx->outer);
++		return -ENODEV;
++	}
+ 	ctx->base.ops = &mv_cesa_ahash_req_ops;
+ 
+ 	crypto_ahash_set_reqsize(__crypto_ahash_cast(tfm),
+--- a/drivers/crypto/marvell/cesa/tdma.c
++++ b/drivers/crypto/marvell/cesa/tdma.c
+@@ -73,11 +73,11 @@ void mv_cesa_dma_cleanup(struct mv_cesa_
+ 		u32 type = tdma->flags & CESA_TDMA_TYPE_MSK;
+ 
+ 		if (type == CESA_TDMA_OP)
+-			dma_pool_free(cesa_dev->dma->op_pool, tdma->op,
++			dma_pool_free(dreq->chain.cesa->dma->op_pool, tdma->op,
+ 				      le32_to_cpu(tdma->src));
+ 
+ 		tdma = tdma->next;
+-		dma_pool_free(cesa_dev->dma->tdma_desc_pool, old_tdma,
++		dma_pool_free(dreq->chain.cesa->dma->tdma_desc_pool, old_tdma,
+ 			      old_tdma->cur_dma);
+ 	}
+ 
+@@ -205,7 +205,7 @@ mv_cesa_dma_add_desc(struct mv_cesa_tdma
+ 	struct mv_cesa_tdma_desc *new_tdma = NULL;
+ 	dma_addr_t dma_handle;
+ 
+-	new_tdma = dma_pool_zalloc(cesa_dev->dma->tdma_desc_pool, flags,
++	new_tdma = dma_pool_zalloc(chain->cesa->dma->tdma_desc_pool, flags,
+ 				   &dma_handle);
+ 	if (!new_tdma)
+ 		return ERR_PTR(-ENOMEM);
+@@ -271,7 +271,7 @@ struct mv_cesa_op_ctx *mv_cesa_dma_add_o
+ 	if (IS_ERR(tdma))
+ 		return ERR_CAST(tdma);
+ 
+-	op = dma_pool_alloc(cesa_dev->dma->op_pool, flags, &dma_handle);
++	op = dma_pool_alloc(chain->cesa->dma->op_pool, flags, &dma_handle);
+ 	if (!op)
+ 		return ERR_PTR(-ENOMEM);
+ 

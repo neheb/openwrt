@@ -1,0 +1,323 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Thu, 17 Dec 2026 12:46:11 -0800
+Subject: [PATCH] crypto: cesa - use the typed transform init and exit hooks
+
+The skcipher and ahash algorithms set up and tear down their transforms
+from cra_init()/cra_exit(), which take a struct crypto_tfm and need
+__crypto_skcipher_cast()/__crypto_ahash_cast() to set the request size.
+
+Use skcipher_alg.init and ahash_alg.init_tfm/.exit_tfm instead.
+The HMAC init now reuses the hash init rather than duplicating it.
+
+No functional change.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/crypto/marvell/cesa/cipher.c | 19 ++++-----
+ drivers/crypto/marvell/cesa/hash.c   | 63 +++++++++++++---------------
+ 2 files changed, 38 insertions(+), 44 deletions(-)
+
+--- a/drivers/crypto/marvell/cesa/cipher.c
++++ b/drivers/crypto/marvell/cesa/cipher.c
+@@ -239,17 +239,16 @@ static const struct mv_cesa_req_ops mv_c
+ 	.complete = mv_cesa_skcipher_complete,
+ };
+ 
+-static int mv_cesa_skcipher_cra_init(struct crypto_tfm *tfm)
++static int mv_cesa_skcipher_init(struct crypto_skcipher *tfm)
+ {
+-	struct mv_cesa_ctx *ctx = crypto_tfm_ctx(tfm);
++	struct mv_cesa_ctx *ctx = crypto_skcipher_ctx(tfm);
+ 
+ 	ctx->cesa = mv_cesa_first_dev();
+ 	if (!ctx->cesa)
+ 		return -ENODEV;
+ 	ctx->ops = &mv_cesa_skcipher_req_ops;
+ 
+-	crypto_skcipher_set_reqsize(__crypto_skcipher_cast(tfm),
+-				    sizeof(struct mv_cesa_skcipher_req));
++	crypto_skcipher_set_reqsize(tfm, sizeof(struct mv_cesa_skcipher_req));
+ 
+ 	return 0;
+ }
+@@ -513,6 +512,7 @@ struct skcipher_alg mv_cesa_ecb_des_alg
+ 	.setkey = mv_cesa_des_setkey,
+ 	.encrypt = mv_cesa_ecb_des_encrypt,
+ 	.decrypt = mv_cesa_ecb_des_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = DES_KEY_SIZE,
+ 	.max_keysize = DES_KEY_SIZE,
+ 	.base = {
+@@ -525,7 +525,6 @@ struct skcipher_alg mv_cesa_ecb_des_alg
+ 		.cra_ctxsize = sizeof(struct mv_cesa_des_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+ 
+@@ -562,6 +561,7 @@ struct skcipher_alg mv_cesa_cbc_des_alg
+ 	.setkey = mv_cesa_des_setkey,
+ 	.encrypt = mv_cesa_cbc_des_encrypt,
+ 	.decrypt = mv_cesa_cbc_des_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = DES_KEY_SIZE,
+ 	.max_keysize = DES_KEY_SIZE,
+ 	.ivsize = DES_BLOCK_SIZE,
+@@ -575,7 +575,6 @@ struct skcipher_alg mv_cesa_cbc_des_alg
+ 		.cra_ctxsize = sizeof(struct mv_cesa_des_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+ 
+@@ -620,6 +619,7 @@ struct skcipher_alg mv_cesa_ecb_des3_ede
+ 	.setkey = mv_cesa_des3_ede_setkey,
+ 	.encrypt = mv_cesa_ecb_des3_ede_encrypt,
+ 	.decrypt = mv_cesa_ecb_des3_ede_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = DES3_EDE_KEY_SIZE,
+ 	.max_keysize = DES3_EDE_KEY_SIZE,
+ 	.base = {
+@@ -632,7 +632,6 @@ struct skcipher_alg mv_cesa_ecb_des3_ede
+ 		.cra_ctxsize = sizeof(struct mv_cesa_des3_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+ 
+@@ -672,6 +671,7 @@ struct skcipher_alg mv_cesa_cbc_des3_ede
+ 	.setkey = mv_cesa_des3_ede_setkey,
+ 	.encrypt = mv_cesa_cbc_des3_ede_encrypt,
+ 	.decrypt = mv_cesa_cbc_des3_ede_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = DES3_EDE_KEY_SIZE,
+ 	.max_keysize = DES3_EDE_KEY_SIZE,
+ 	.ivsize = DES3_EDE_BLOCK_SIZE,
+@@ -685,7 +685,6 @@ struct skcipher_alg mv_cesa_cbc_des3_ede
+ 		.cra_ctxsize = sizeof(struct mv_cesa_des3_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+ 
+@@ -745,6 +744,7 @@ struct skcipher_alg mv_cesa_ecb_aes_alg
+ 	.setkey = mv_cesa_aes_setkey,
+ 	.encrypt = mv_cesa_ecb_aes_encrypt,
+ 	.decrypt = mv_cesa_ecb_aes_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = AES_MIN_KEY_SIZE,
+ 	.max_keysize = AES_MAX_KEY_SIZE,
+ 	.base = {
+@@ -757,7 +757,6 @@ struct skcipher_alg mv_cesa_ecb_aes_alg
+ 		.cra_ctxsize = sizeof(struct mv_cesa_aes_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+ 
+@@ -793,6 +792,7 @@ struct skcipher_alg mv_cesa_cbc_aes_alg
+ 	.setkey = mv_cesa_aes_setkey,
+ 	.encrypt = mv_cesa_cbc_aes_encrypt,
+ 	.decrypt = mv_cesa_cbc_aes_decrypt,
++	.init = mv_cesa_skcipher_init,
+ 	.min_keysize = AES_MIN_KEY_SIZE,
+ 	.max_keysize = AES_MAX_KEY_SIZE,
+ 	.ivsize = AES_BLOCK_SIZE,
+@@ -806,6 +806,5 @@ struct skcipher_alg mv_cesa_cbc_aes_alg
+ 		.cra_ctxsize = sizeof(struct mv_cesa_aes_ctx),
+ 		.cra_alignmask = 0,
+ 		.cra_module = THIS_MODULE,
+-		.cra_init = mv_cesa_skcipher_cra_init,
+ 	},
+ };
+--- a/drivers/crypto/marvell/cesa/hash.c
++++ b/drivers/crypto/marvell/cesa/hash.c
+@@ -541,17 +541,16 @@ static void mv_cesa_ahash_init(struct ah
+ 	}
+ }
+ 
+-static inline int mv_cesa_ahash_cra_init(struct crypto_tfm *tfm)
++static int mv_cesa_ahash_init_tfm(struct crypto_ahash *tfm)
+ {
+-	struct mv_cesa_hash_ctx *ctx = crypto_tfm_ctx(tfm);
++	struct mv_cesa_ctx *ctx = crypto_ahash_ctx(tfm);
+ 
+-	ctx->base.cesa = mv_cesa_first_dev();
+-	if (!ctx->base.cesa)
++	ctx->cesa = mv_cesa_first_dev();
++	if (!ctx->cesa)
+ 		return -ENODEV;
+-	ctx->base.ops = &mv_cesa_ahash_req_ops;
++	ctx->ops = &mv_cesa_ahash_req_ops;
+ 
+-	crypto_ahash_set_reqsize(__crypto_ahash_cast(tfm),
+-				 sizeof(struct mv_cesa_ahash_req));
++	crypto_ahash_set_reqsize(tfm, sizeof(struct mv_cesa_ahash_req));
+ 	return 0;
+ }
+ 
+@@ -1041,6 +1040,7 @@ struct ahash_alg mv_md5_alg = {
+ 	.digest = mv_cesa_md5_digest,
+ 	.export = mv_cesa_md5_export,
+ 	.import = mv_cesa_md5_import,
++	.init_tfm = mv_cesa_ahash_init_tfm,
+ 	.halg = {
+ 		.digestsize = MD5_DIGEST_SIZE,
+ 		.statesize = sizeof(struct md5_state),
+@@ -1053,7 +1053,6 @@ struct ahash_alg mv_md5_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = MD5_HMAC_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hash_ctx),
+-			.cra_init = mv_cesa_ahash_cra_init,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
+@@ -1112,6 +1111,7 @@ struct ahash_alg mv_sha1_alg = {
+ 	.digest = mv_cesa_sha1_digest,
+ 	.export = mv_cesa_sha1_export,
+ 	.import = mv_cesa_sha1_import,
++	.init_tfm = mv_cesa_ahash_init_tfm,
+ 	.halg = {
+ 		.digestsize = SHA1_DIGEST_SIZE,
+ 		.statesize = sizeof(struct sha1_state),
+@@ -1124,7 +1124,6 @@ struct ahash_alg mv_sha1_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = SHA1_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hash_ctx),
+-			.cra_init = mv_cesa_ahash_cra_init,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
+@@ -1186,6 +1185,7 @@ struct ahash_alg mv_sha256_alg = {
+ 	.digest = mv_cesa_sha256_digest,
+ 	.export = mv_cesa_sha256_export,
+ 	.import = mv_cesa_sha256_import,
++	.init_tfm = mv_cesa_ahash_init_tfm,
+ 	.halg = {
+ 		.digestsize = SHA256_DIGEST_SIZE,
+ 		.statesize = sizeof(struct sha256_state),
+@@ -1198,50 +1198,45 @@ struct ahash_alg mv_sha256_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = SHA256_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hash_ctx),
+-			.cra_init = mv_cesa_ahash_cra_init,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
+ };
+ 
+-static int mv_cesa_ahmac_cra_init(struct crypto_tfm *tfm, const char *hash)
++static int mv_cesa_ahmac_init_tfm(struct crypto_ahash *tfm, const char *hash)
+ {
+-	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(tfm);
++	struct mv_cesa_hmac_ctx *ctx = crypto_ahash_ctx(tfm);
++	int ret;
+ 
+ 	ctx->outer = crypto_alloc_shash(hash, 0, 0);
+ 	if (IS_ERR(ctx->outer))
+ 		return PTR_ERR(ctx->outer);
+ 
+-	ctx->base.cesa = mv_cesa_first_dev();
+-	if (!ctx->base.cesa) {
++	ret = mv_cesa_ahash_init_tfm(tfm);
++	if (ret)
+ 		crypto_free_shash(ctx->outer);
+-		return -ENODEV;
+-	}
+-	ctx->base.ops = &mv_cesa_ahash_req_ops;
+ 
+-	crypto_ahash_set_reqsize(__crypto_ahash_cast(tfm),
+-				 sizeof(struct mv_cesa_ahash_req));
+-	return 0;
++	return ret;
+ }
+ 
+-static int mv_cesa_ahmac_md5_cra_init(struct crypto_tfm *tfm)
++static int mv_cesa_ahmac_md5_init_tfm(struct crypto_ahash *tfm)
+ {
+-	return mv_cesa_ahmac_cra_init(tfm, "md5");
++	return mv_cesa_ahmac_init_tfm(tfm, "md5");
+ }
+ 
+-static int mv_cesa_ahmac_sha1_cra_init(struct crypto_tfm *tfm)
++static int mv_cesa_ahmac_sha1_init_tfm(struct crypto_ahash *tfm)
+ {
+-	return mv_cesa_ahmac_cra_init(tfm, "sha1");
++	return mv_cesa_ahmac_init_tfm(tfm, "sha1");
+ }
+ 
+-static int mv_cesa_ahmac_sha256_cra_init(struct crypto_tfm *tfm)
++static int mv_cesa_ahmac_sha256_init_tfm(struct crypto_ahash *tfm)
+ {
+-	return mv_cesa_ahmac_cra_init(tfm, "sha256");
++	return mv_cesa_ahmac_init_tfm(tfm, "sha256");
+ }
+ 
+-static void mv_cesa_ahmac_cra_exit(struct crypto_tfm *tfm)
++static void mv_cesa_ahmac_exit_tfm(struct crypto_ahash *tfm)
+ {
+-	struct mv_cesa_hmac_ctx *ctx = crypto_tfm_ctx(tfm);
++	struct mv_cesa_hmac_ctx *ctx = crypto_ahash_ctx(tfm);
+ 
+ 	crypto_free_shash(ctx->outer);
+ }
+@@ -1297,6 +1292,8 @@ struct ahash_alg mv_ahmac_md5_alg = {
+ 	.setkey = mv_cesa_ahmac_md5_setkey,
+ 	.export = mv_cesa_md5_export,
+ 	.import = mv_cesa_md5_import,
++	.init_tfm = mv_cesa_ahmac_md5_init_tfm,
++	.exit_tfm = mv_cesa_ahmac_exit_tfm,
+ 	.halg = {
+ 		.digestsize = MD5_DIGEST_SIZE,
+ 		.statesize = sizeof(struct md5_state),
+@@ -1309,8 +1306,6 @@ struct ahash_alg mv_ahmac_md5_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = MD5_HMAC_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hmac_ctx),
+-			.cra_init = mv_cesa_ahmac_md5_cra_init,
+-			.cra_exit = mv_cesa_ahmac_cra_exit,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
+@@ -1367,6 +1362,8 @@ struct ahash_alg mv_ahmac_sha1_alg = {
+ 	.setkey = mv_cesa_ahmac_sha1_setkey,
+ 	.export = mv_cesa_sha1_export,
+ 	.import = mv_cesa_sha1_import,
++	.init_tfm = mv_cesa_ahmac_sha1_init_tfm,
++	.exit_tfm = mv_cesa_ahmac_exit_tfm,
+ 	.halg = {
+ 		.digestsize = SHA1_DIGEST_SIZE,
+ 		.statesize = sizeof(struct sha1_state),
+@@ -1379,8 +1376,6 @@ struct ahash_alg mv_ahmac_sha1_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = SHA1_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hmac_ctx),
+-			.cra_init = mv_cesa_ahmac_sha1_cra_init,
+-			.cra_exit = mv_cesa_ahmac_cra_exit,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
+@@ -1437,6 +1432,8 @@ struct ahash_alg mv_ahmac_sha256_alg = {
+ 	.setkey = mv_cesa_ahmac_sha256_setkey,
+ 	.export = mv_cesa_sha256_export,
+ 	.import = mv_cesa_sha256_import,
++	.init_tfm = mv_cesa_ahmac_sha256_init_tfm,
++	.exit_tfm = mv_cesa_ahmac_exit_tfm,
+ 	.halg = {
+ 		.digestsize = SHA256_DIGEST_SIZE,
+ 		.statesize = sizeof(struct sha256_state),
+@@ -1449,8 +1446,6 @@ struct ahash_alg mv_ahmac_sha256_alg = {
+ 				     CRYPTO_ALG_KERN_DRIVER_ONLY,
+ 			.cra_blocksize = SHA256_BLOCK_SIZE,
+ 			.cra_ctxsize = sizeof(struct mv_cesa_hmac_ctx),
+-			.cra_init = mv_cesa_ahmac_sha256_cra_init,
+-			.cra_exit = mv_cesa_ahmac_cra_exit,
+ 			.cra_module = THIS_MODULE,
+ 		}
+ 	}
