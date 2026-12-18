@@ -1,0 +1,67 @@
+From: Rosen Penev <rosenp@gmail.com>
+Subject: [PATCH] net: bgmac: use the NAPI skb cache
+
+Allocate RX skb heads with napi_build_skb() and free completed TX skbs
+with napi_consume_skb(). Both run from the NAPI poll, so the heads are
+recycled through the per-CPU NAPI cache and freed in bulk instead of
+going through the slab allocator for every packet. The recycled heads
+are usually still in the cache, which matters on the small cores bgmac
+is found on.
+
+On an Asus RT-N16 (BCM4716, 74Kc at 480 MHz, single TCP stream unless
+noted, iperf3 median of 3, A/B in the same boot, two rounds each):
+
+                         before       after     (Mbit/s)
+  local rx / tx          242 / 210    251 / 213
+  routed down            154          156
+  routed, 4 streams      69 / 83      71 / 85
+
+Routed upload and software flow offload were unchanged within noise.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/net/ethernet/broadcom/bgmac.c | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+--- a/drivers/net/ethernet/broadcom/bgmac.c
++++ b/drivers/net/ethernet/broadcom/bgmac.c
+@@ -232,7 +232,8 @@ err_drop:
+ }
+ 
+ /* Free transmitted packets */
+-static void bgmac_dma_tx_free(struct bgmac *bgmac, struct bgmac_dma_ring *ring)
++static void bgmac_dma_tx_free(struct bgmac *bgmac, struct bgmac_dma_ring *ring,
++			      int budget)
+ {
+ 	struct device *dma_dev = bgmac->dma_dev;
+ 	int empty_slot;
+@@ -272,7 +273,7 @@ static void bgmac_dma_tx_free(struct bgm
+ 			pkts_compl++;
+ 
+ 			/* Free memory! :) */
+-			dev_kfree_skb(slot->skb);
++			napi_consume_skb(slot->skb, budget);
+ 			slot->skb = NULL;
+ 		}
+ 
+@@ -468,9 +469,9 @@ static int bgmac_dma_rx_read(struct bgma
+ 			/* Omit CRC. */
+ 			len -= ETH_FCS_LEN;
+ 
+-			skb = build_skb(buf, BGMAC_RX_ALLOC_SIZE);
++			skb = napi_build_skb(buf, BGMAC_RX_ALLOC_SIZE);
+ 			if (unlikely(!skb)) {
+-				netdev_err(bgmac->net_dev, "build_skb failed\n");
++				netdev_err(bgmac->net_dev, "napi_build_skb failed\n");
+ 				put_page(virt_to_head_page(buf));
+ 				bgmac->net_dev->stats.rx_errors++;
+ 				break;
+@@ -1157,7 +1158,7 @@ static int bgmac_poll(struct napi_struct
+ 	/* Ack */
+ 	bgmac_write(bgmac, BGMAC_INT_STATUS, ~0);
+ 
+-	bgmac_dma_tx_free(bgmac, &bgmac->tx_ring[0]);
++	bgmac_dma_tx_free(bgmac, &bgmac->tx_ring[0], weight);
+ 	handled += bgmac_dma_rx_read(bgmac, &bgmac->rx_ring[0], weight);
+ 
+ 	/* Poll again if more events arrived in the meantime */
