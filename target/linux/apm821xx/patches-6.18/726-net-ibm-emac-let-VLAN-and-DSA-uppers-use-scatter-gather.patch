@@ -1,0 +1,34 @@
+From: Rosen Penev <rosenp@gmail.com>
+Subject: [PATCH] net: ibm: emac: let VLAN and DSA uppers use scatter-gather
+
+A DSA user port or VLAN device takes its offloads from the conduit's
+vlan_features, which EMAC never sets. On the Meraki MX60 lan1 therefore
+has no SG, and software GSO copies every locally sent TCP segment again
+in skb_segment() (memcpy 16.5% of CPU in iperf3 -R).
+
+Inherit NETIF_F_SG only. With NETIF_F_IP_CSUM as well, IPv4 frames
+carrying the 2-byte QCA tag that the TAH checksums never reach the wire
+(the switch drops them), so IPv4 TCP from the router stops entirely.
+Checksums stay in software.
+
+MX60, iperf3 TCP with the router as the endpoint, 3 x 10 s, Mbit/s:
+  router sends     314 -> 411
+  router receives  527 -> 528
+
+Routed traffic is unchanged (756 up, 680 down, with the flowtable).
+
+---
+--- a/drivers/net/ethernet/ibm/emac/core.c
++++ b/drivers/net/ethernet/ibm/emac/core.c
+@@ -2922,6 +2922,11 @@
+ 	if (dev->tah_dev) {
+ 		ndev->hw_features = NETIF_F_IP_CSUM | NETIF_F_SG;
+ 		ndev->features |= ndev->hw_features | NETIF_F_RXCSUM;
++		/*
++		 * Not NETIF_F_IP_CSUM: the TAH parses the frame itself and
++		 * breaks frames that carry a DSA tag.
++		 */
++		ndev->vlan_features |= NETIF_F_SG;
+ 	}
+ 	ndev->watchdog_timeo = 5 * HZ;
+ 
