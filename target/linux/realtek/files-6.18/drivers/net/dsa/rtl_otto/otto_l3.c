@@ -90,6 +90,7 @@
 #include <linux/if_vlan.h>
 #include <linux/inet.h>
 #include <linux/inetdevice.h>
+#include <linux/jhash.h>
 #include <linux/net.h>
 #include <linux/notifier.h>
 #include <linux/of.h>
@@ -2896,10 +2897,34 @@ static void otto_l3_guard_work_do(struct work_struct *work)
 	rtnl_unlock();
 }
 
+static u32 otto_l3_gw_hash(u8 type, int ifindex, const struct in6_addr *gw)
+{
+	return jhash_3words(ipv6_addr_hash(gw), ifindex, type, 0);
+}
+
+/* Have the updates of its gateway find @r, whose type, gateway and device are known by now */
+static void otto_l3_route_hash_gw(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
+{
+	hash_del(&r->gw_node);
+	hash_add(ctrl->gw_routes, &r->gw_node,
+		 otto_l3_gw_hash(r->attr.type, r->gw_ifindex, &r->gw_ip));
+}
+
+/* An IPv4 gateway written v4-mapped is a valid IPv6 one, so the address alone
+ * does not say whose route this is.
+ */
+static bool otto_l3_route_is_via(const struct otto_l3_route *r, u8 type, int ifindex,
+				 const struct in6_addr *gw)
+{
+	return r->attr.type == type && r->gw_ifindex == ifindex &&
+	       ipv6_addr_equal(&r->gw_ip, gw);
+}
+
 /* Updates an L3 next hop entry in the ROUTING table */
 static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifindex,
 				  const struct in6_addr *gw, u64 mac, bool valid)
 {
+	u32 hash = otto_l3_gw_hash(type, ifindex, gw);
 	struct otto_l3_route *r;
 	bool known = false;
 
@@ -2911,17 +2936,11 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	if (type == ROUTE_TYPE_IP4UC ? !gw->s6_addr32[3] : ipv6_addr_any(gw))
 		return -ENOENT;
 
-	list_for_each_entry(r, &ctrl->routes_list, list) {
-		if (!ipv6_addr_equal(&r->gw_ip, gw))
+	hash_for_each_possible(ctrl->gw_routes, r, gw_node, hash) {
+		if (!otto_l3_route_is_via(r, type, ifindex, gw))
 			continue;
 
 		known = true;
-
-		/* An IPv4 gateway written v4-mapped is a valid IPv6 one, so
-		 * the address alone does not say whose route this is.
-		 */
-		if (r->attr.type != type || r->gw_ifindex != ifindex)
-			continue;
 
 		if (valid && r->hw_forward && r->nh.mac == mac &&
 		    otto_fdb_nexthop_current(ctrl->priv, &r->nh))
@@ -2936,10 +2955,7 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	if (!known)
 		return -ENOENT;
 
-	/* An address of one family can be written as an address of the other,
-	 * so a neighbour of the wrong family reaches this far without having
-	 * placed anything, and has nothing to report.
-	 */
+	/* Only an IPv6 route has a FIB entry to report on from here */
 	if (type != ROUTE_TYPE_IP6UC)
 		return 0;
 
@@ -2948,8 +2964,8 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	 * rtnl. The FIB notifier is registered on init_net, which is where
 	 * every route here comes from.
 	 */
-	list_for_each_entry(r, &ctrl->routes_list, list) {
-		if (r->gw_ifindex == ifindex && ipv6_addr_equal(&r->gw_ip, gw))
+	hash_for_each_possible(ctrl->gw_routes, r, gw_node, hash) {
+		if (otto_l3_route_is_via(r, type, ifindex, gw))
 			otto_l3_fib6_flags_report(ctrl, r);
 	}
 
@@ -3966,6 +3982,7 @@ static void otto_l3_route_free(struct otto_l3_ctrl *ctrl, struct otto_l3_route *
 		fib_info_put(r->fi);
 	}
 
+	hash_del(&r->gw_node);
 	list_del(&r->list);
 	kfree(r);
 }
@@ -4373,6 +4390,7 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	route->nh.rvid = vlan;
 	route->gw_ifindex = ndev->ifindex;
 	route->gw_port = otto_l3_port_dev_find(ndev, ctrl);
+	otto_l3_route_hash_gw(ctrl, route);
 
 	if (ctrl->cfg->smac_per_route) {
 		route->switch_mac = ether_addr_to_u64(ndev->dev_addr);
@@ -4428,8 +4446,10 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	 * A failed placement or write must not let an ARP notification
 	 * turn this route into a forwarding entry.
 	 */
-	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved)
+	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved) {
 		route->gw_ip.s6_addr32[3] = otto_l3_fib_v4_nexthop(ctrl, info, nh);
+		otto_l3_route_hash_gw(ctrl, route);
+	}
 
 	if (route->gw_ip.s6_addr32[3])
 		otto_l3_port_gw_resolve(ctrl, route, ndev, &arp_tbl, &route->gw_ip);
@@ -4975,6 +4995,7 @@ static int otto_l3_fib_add_v6(struct otto_l3_ctrl *ctrl, struct fib6_entry_notif
 	route->nh.rvid = vlan;
 	route->gw_ifindex = ndev->ifindex;
 	route->gw_port = otto_l3_port_dev_find(ndev, ctrl);
+	otto_l3_route_hash_gw(ctrl, route);
 
 	if (ctrl->cfg->smac_per_route) {
 		route->switch_mac = ether_addr_to_u64(ndev->dev_addr);
@@ -7069,6 +7090,7 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	}
 
 	INIT_LIST_HEAD(&ctrl->routes_list);
+	hash_init(ctrl->gw_routes);
 	INIT_LIST_HEAD(&ctrl->rmac_devs);
 
 	/* Before the notifiers, so no destination is dropped in the window
