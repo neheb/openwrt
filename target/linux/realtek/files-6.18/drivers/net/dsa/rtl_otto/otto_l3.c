@@ -3933,74 +3933,6 @@ static int otto_l3_switchdev_blocking_notifier(struct notifier_block *nb, unsign
 	return NOTIFY_DONE;
 }
 
-static int otto_l3_netdev_notifier(struct notifier_block *nb, unsigned long event, void *ptr)
-{
-	struct otto_l3_ctrl *ctrl = container_of(nb, struct otto_l3_ctrl, nd_nb);
-	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
-
-	if (!net_eq(dev_net(dev), &init_net))
-		return NOTIFY_DONE;
-
-	/* Which devices count for the forwarding sysctls depends on bridge and
-	 * LAG membership, which changes without a netconf message. The worker
-	 * looks once the change is complete and the port flags are final.
-	 * IPv4 settings written through RTNETLINK (IFLA_INET_CONF) send no
-	 * netconf message either, only NETDEV_CHANGE, and only while the device
-	 * is up: NETDEV_UP covers what changed while it was down. A device, or
-	 * its in_device or inet6_dev, coming or going is reported through
-	 * netconf as well; those events are only a safety net.
-	 */
-	switch (event) {
-	case NETDEV_CHANGEUPPER:
-	case NETDEV_CHANGE:
-	case NETDEV_UP:
-	case NETDEV_REGISTER:
-	case NETDEV_UNREGISTER:
-	case NETDEV_CHANGEMTU:
-		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
-		break;
-	}
-
-	/* The rest only for the chips that use it */
-	if (!ctrl->cfg->set_router_mac && !ctrl->cfg->smac_per_route)
-		return NOTIFY_DONE;
-
-	/* A VLAN upper or a bridge coming up or going down, or a port joining
-	 * a LAG, changes what the tag gate lets through
-	 */
-	if (event == NETDEV_CHANGEUPPER ||
-	    ((is_vlan_dev(dev) || netif_is_bridge_master(dev)) &&
-	     (event == NETDEV_UP || event == NETDEV_DOWN)))
-		otto_l3_isolation_changed(ctrl->priv);
-
-	/* RTL83xx keep no router MAC table: the routes hold their switch MACs */
-	if (!ctrl->cfg->set_router_mac) {
-		if (event == NETDEV_CHANGEADDR)
-			otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
-		return NOTIFY_DONE;
-	}
-
-	switch (event) {
-	case NETDEV_CHANGEUPPER:
-		/* A port joins or leaves its master. One joining a bridge stops
-		 * counting before the bridge, which may take its MAC, sends its
-		 * NETDEV_CHANGEADDR: free nothing here.
-		 */
-		otto_l3_router_mac_sync(ctrl, false);
-		break;
-	case NETDEV_CHANGEADDR:
-		otto_l3_router_mac_sync(ctrl, true);
-		otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
-		break;
-	case NETDEV_REGISTER:	/* it may come with the MAC of an entry */
-	case NETDEV_UNREGISTER:
-		otto_l3_router_mac_sync(ctrl, true);
-		break;
-	}
-
-	return NOTIFY_DONE;
-}
-
 static void otto_l3_fib6_put(struct otto_l3_route *r)
 {
 	if (!IS_REACHABLE(CONFIG_IPV6) || !r->f6i)
@@ -5233,6 +5165,19 @@ static bool otto_l3_rule_default(struct fib_rules_ops *ops, struct fib_rule *rul
 	return def && !otto_l3_rule_dscp(ops, rule);
 }
 
+/* A device the switch may route packets from, as the kernel sees them come
+ * in: a switch port, or a device on top of one, whose packets no bridge or
+ * LAG takes over. Called with rtnl held.
+ */
+static bool otto_l3_fwd_ingress(struct otto_l3_ctrl *ctrl, struct net_device *dev)
+{
+	if (netif_is_bridge_port(dev) || netif_is_lag_port(dev))
+		return false;
+
+	return otto_dsa_port_from_netdev(dev, ctrl->priv) >= 0 ||
+	       otto_l3_port_dev_lower_find(dev, ctrl) >= 0;
+}
+
 /* The switch looks a destination up in one table, so it forwards the way the
  * kernel does only while the kernel's lookup for a forwarded packet is the
  * local table, then main. A rule ahead of main may send the packet elsewhere,
@@ -5375,6 +5320,74 @@ static void otto_l3_rules_check(struct otto_l3_ctrl *ctrl, int family)
 	otto_l3_fwd_apply(ctrl, family);
 }
 
+static int otto_l3_netdev_notifier(struct notifier_block *nb, unsigned long event, void *ptr)
+{
+	struct otto_l3_ctrl *ctrl = container_of(nb, struct otto_l3_ctrl, nd_nb);
+	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
+
+	if (!net_eq(dev_net(dev), &init_net))
+		return NOTIFY_DONE;
+
+	/* Which devices count for the forwarding sysctls depends on bridge and
+	 * LAG membership, which changes without a netconf message. The worker
+	 * looks once the change is complete and the port flags are final.
+	 * IPv4 settings written through RTNETLINK (IFLA_INET_CONF) send no
+	 * netconf message either, only NETDEV_CHANGE, and only while the device
+	 * is up: NETDEV_UP covers what changed while it was down. A device, or
+	 * its in_device or inet6_dev, coming or going is reported through
+	 * netconf as well; those events are only a safety net.
+	 */
+	switch (event) {
+	case NETDEV_CHANGEUPPER:
+	case NETDEV_CHANGE:
+	case NETDEV_UP:
+	case NETDEV_REGISTER:
+	case NETDEV_UNREGISTER:
+	case NETDEV_CHANGEMTU:
+		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
+		break;
+	}
+
+	/* The rest only for the chips that use it */
+	if (!ctrl->cfg->set_router_mac && !ctrl->cfg->smac_per_route)
+		return NOTIFY_DONE;
+
+	/* A VLAN upper or a bridge coming up or going down, or a port joining
+	 * a LAG, changes what the tag gate lets through
+	 */
+	if (event == NETDEV_CHANGEUPPER ||
+	    ((is_vlan_dev(dev) || netif_is_bridge_master(dev)) &&
+	     (event == NETDEV_UP || event == NETDEV_DOWN)))
+		otto_l3_isolation_changed(ctrl->priv);
+
+	/* RTL83xx keep no router MAC table: the routes hold their switch MACs */
+	if (!ctrl->cfg->set_router_mac) {
+		if (event == NETDEV_CHANGEADDR)
+			otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
+		return NOTIFY_DONE;
+	}
+
+	switch (event) {
+	case NETDEV_CHANGEUPPER:
+		/* A port joins or leaves its master. One joining a bridge stops
+		 * counting before the bridge, which may take its MAC, sends its
+		 * NETDEV_CHANGEADDR: free nothing here.
+		 */
+		otto_l3_router_mac_sync(ctrl, false);
+		break;
+	case NETDEV_CHANGEADDR:
+		otto_l3_router_mac_sync(ctrl, true);
+		otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
+		break;
+	case NETDEV_REGISTER:	/* it may come with the MAC of an entry */
+	case NETDEV_UNREGISTER:
+		otto_l3_router_mac_sync(ctrl, true);
+		break;
+	}
+
+	return NOTIFY_DONE;
+}
+
 /* Runs after the FIB notifier's replay on the ordered workqueue, so the
  * policy rules it brings are in by then
  */
@@ -5388,19 +5401,6 @@ static void otto_l3_fwd_report_work_do(struct work_struct *work)
 		otto_l3_fwd_report(ctrl, AF_INET6);
 	ctrl->fwd_reported = true;
 	mutex_unlock(&ctrl->resource_lock);
-}
-
-/* A device the switch may route packets from, as the kernel sees them come
- * in: a switch port, or a device on top of one, whose packets no bridge or
- * LAG takes over. Called with rtnl held.
- */
-static bool otto_l3_fwd_ingress(struct otto_l3_ctrl *ctrl, struct net_device *dev)
-{
-	if (netif_is_bridge_port(dev) || netif_is_lag_port(dev))
-		return false;
-
-	return otto_dsa_port_from_netdev(dev, ctrl->priv) >= 0 ||
-	       otto_l3_port_dev_lower_find(dev, ctrl) >= 0;
 }
 
 static void otto_l3_sysctl_set(struct otto_l3_ctrl *ctrl, int family, struct net_device *dev,
