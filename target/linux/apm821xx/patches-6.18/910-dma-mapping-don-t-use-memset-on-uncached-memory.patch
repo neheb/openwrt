@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sat, 26 Dec 2026 12:00:00 +0200
+Subject: [PATCH] dma-mapping: don't use memset() on uncached memory
+
+On PowerPC 4xx memset() clears whole cache lines with dcbz, which raises an
+alignment exception on uncached memory. The kernel emulates the instruction
+and warns once:
+
+  WARNING: CPU: 0 PID: 22 at fix_alignment+0x13c/0x164
+  NIP [c001443c] memset+0x60/0xc0
+  LR [c00a6e2c] dma_alloc_from_pool+0x124/0x270
+
+Coherent allocations and the atomic pools are remapped uncached for
+non-coherent devices. Clear both with memset_l(), which uses plain stores.
+The sizes are page aligned here, so no tail is left out.
+
+Assisted-by: Codex:GPT-5.5
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+[also cover the atomic pools, write the description]
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Rani Hod <rani.hod@gmail.com>
+---
+ kernel/dma/direct.c |    3 ++-
+ kernel/dma/pool.c   |    3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+--- a/kernel/dma/direct.c
++++ b/kernel/dma/direct.c
+@@ -301,7 +301,8 @@ void *dma_direct_alloc(struct device *de
+ 			goto out_leak_pages;
+ 	}
+ 
+-	memset(ret, 0, size);
++	/* ret may be uncached, where memset() must not use dcbz on powerpc */
++	memset_l(ret, 0, size / sizeof(long));
+ 
+ 	if (set_uncached) {
+ 		arch_dma_prep_coherent(page, size);
+--- a/kernel/dma/pool.c
++++ b/kernel/dma/pool.c
+@@ -263,7 +263,8 @@ static struct page *__dma_alloc_from_poo
+ 		schedule_work(&atomic_pool_work);
+ 
+ 	*cpu_addr = (void *)addr;
+-	memset(*cpu_addr, 0, size);
++	/* the pool may be uncached, see dma_direct_alloc() */
++	memset_l(*cpu_addr, 0, size / sizeof(long));
+ 	return pfn_to_page(__phys_to_pfn(phys));
+ }
+ 
