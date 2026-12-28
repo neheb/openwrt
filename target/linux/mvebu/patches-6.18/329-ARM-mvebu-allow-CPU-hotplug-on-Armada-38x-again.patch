@@ -1,0 +1,48 @@
+From 329437c15d3193794f9ff7f0eff024181d30bf15 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sun, 27 Dec 2026 18:34:39 -0800
+Subject: ARM: mvebu: allow CPU hotplug on Armada 38x again
+
+Commit 548ae94c1cc7 ("ARM: mvebu: Disable CPU Idle on Armada 38x")
+disabled CPU idle because the system hangs under heavy I/O load, and CPU
+hotplug with it because it shares some of the code.
+
+This breaks kexec. The kernel accepts the image, as smp_ops has a
+cpu_kill hook, but then fails to take the second CPU offline and hits
+the BUG_ON() in smp_shutdown_nonboot_cpus().
+
+Only CPU idle shows the problem on a Linksys WRT3200ACM (Armada 385)
+with v6.18. With CESA, Ethernet and NAND traffic at the same time:
+
+ - with CPU idle enabled, the system hung within 45 seconds in both
+   runs. With only the deep idle state disabled through sysfs, the same
+   kernel ran the same load without a problem.
+ - with CPU idle disabled, CPU1 went offline and online 726 times in
+   90 seconds without a failure, and all CESA results were correct.
+
+Allow CPU hotplug and leave CPU idle disabled.
+
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ arch/arm/mach-mvebu/pmsu.c | 10 ----------
+ 1 file changed, 10 deletions(-)
+
+--- a/arch/arm/mach-mvebu/pmsu.c
++++ b/arch/arm/mach-mvebu/pmsu.c
+@@ -499,16 +499,6 @@ static int __init mvebu_v7_cpu_pm_init(v
+ 		return 0;
+ 	of_node_put(np);
+ 
+-	/*
+-	 * Currently the CPU idle support for Armada 38x is broken, as
+-	 * the CPU hotplug uses some of the CPU idle functions it is
+-	 * broken too, so let's disable it
+-	 */
+-	if (of_machine_is_compatible("marvell,armada380")) {
+-		cpu_hotplug_disable();
+-		pr_warn("CPU hotplug support is currently broken on Armada 38x: disabling\n");
+-	}
+-
+ 	if (of_machine_is_compatible("marvell,armadaxp"))
+ 		ret = armada_xp_cpuidle_init();
+ 	else if (of_machine_is_compatible("marvell,armada370"))
