@@ -1,0 +1,473 @@
+From 53401920876239ee14080e6f87aaeb6d089f09a0 Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sun, 27 Dec 2026 22:00:59 -0800
+Subject: net: mvneta: fix races between CPU hotplug and port start/stop
+
+The driver uses pp->lock and is_stopped to keep the CPU hotplug callbacks
+away from a port that is being stopped. This has two problems:
+
+ - mvneta_cpu_online() holds the spinlock while it waits for the NAPI
+   contexts of the other CPUs with napi_synchronize(), which sleeps:
+
+     BUG: scheduling while atomic: cpuhp/1/22/0x00000002
+     Call trace:
+      schedule_timeout from msleep+0x3c/0x60
+      msleep from mvneta_cpu_online+0xbc/0x1bc
+      mvneta_cpu_online from cpuhp_invoke_callback+0x280/0xa48
+
+ - mvneta_cpu_down_prepare() disables NAPI without looking at is_stopped,
+   and mvneta_stop_dev() disables it for all online CPUs without keeping
+   that set stable. If both do it for the same CPU, the second one waits
+   forever. Setting an interface down and up while CPU1 goes offline and
+   online hangs within seconds, with the RTNL lock held.
+
+The callbacks run with the CPU hotplug lock held for writing. Take it for
+reading where the driver starts and stops the port and changes the RSS
+configuration, and check is_stopped in all callbacks. This makes pp->lock
+unnecessary, so remove it.
+
+CPUs can now come and go without a callback while the port is stopped, so
+enable the per-CPU interrupt and elect the CPU for the default RX queue in
+mvneta_start_dev(). Suspend and resume no longer need to unregister the
+callbacks. phylink is started and stopped without the hotplug lock, to
+not nest its locks in it.
+
+Tested on a Linksys WRT3200ACM (Armada 385) with CPU hotplug enabled,
+lockdep and CONFIG_DEBUG_ATOMIC_SLEEP: CPU1 going offline and online in a
+loop with 300 Mbit/s of traffic in each direction, and with interface
+restarts, RSS changes and MTU changes in parallel.
+
+Fixes: 120cfa502c77 ("net: mvneta: Fix race condition during stopping")
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ drivers/net/ethernet/marvell/mvneta.c |  240 ++++++++++++++-------------------
+ 1 file changed, 105 insertions(+), 135 deletions(-)
+
+--- a/drivers/net/ethernet/marvell/mvneta.c
++++ b/drivers/net/ethernet/marvell/mvneta.c
+@@ -519,10 +519,9 @@ struct mvneta_port {
+ 	struct hlist_node node_online;
+ 	struct hlist_node node_dead;
+ 	int rxq_def;
+-	/* Protect the access to the percpu interrupt registers,
+-	 * ensuring that the configuration remains coherent.
++	/* Tells the CPU hotplug callbacks to leave the port alone. Written
++	 * with cpus_read_lock() held.
+ 	 */
+-	spinlock_t lock;
+ 	bool is_stopped;
+ 	/* An mqprio offload keeps the TX queues in fixed priority */
+ 	bool txq_fixed_prio;
+@@ -3798,6 +3797,69 @@ static int mvneta_config_interface(struc
+ 
+ static void mvneta_restore_per_queue_rate_limit(struct mvneta_port *pp);
+ 
++static void mvneta_percpu_enable(void *arg)
++{
++	struct mvneta_port *pp = arg;
++
++	enable_percpu_irq(pp->dev->irq, IRQ_TYPE_NONE);
++}
++
++static void mvneta_percpu_disable(void *arg)
++{
++	struct mvneta_port *pp = arg;
++
++	disable_percpu_irq(pp->dev->irq);
++}
++
++/* Electing a CPU must be done in an atomic way: it should be done
++ * after or before the removal/insertion of a CPU and this function is
++ * not reentrant. Call it with the CPU hotplug lock held.
++ */
++static void mvneta_percpu_elect(struct mvneta_port *pp)
++{
++	int elected_cpu = 0, max_cpu, cpu;
++
++	/* Use the cpu associated to the rxq when it is online, in all
++	 * the other cases, use the cpu 0 which can't be offline.
++	 */
++	if (pp->rxq_def < nr_cpu_ids && cpu_online(pp->rxq_def))
++		elected_cpu = pp->rxq_def;
++
++	max_cpu = num_present_cpus();
++
++	for_each_online_cpu(cpu) {
++		int rxq_map = 0, txq_map = 0;
++		int rxq;
++
++		for (rxq = 0; rxq < rxq_number; rxq++)
++			if ((rxq % max_cpu) == cpu)
++				rxq_map |= MVNETA_CPU_RXQ_ACCESS(rxq);
++
++		if (cpu == elected_cpu)
++			/* Map the default receive queue to the elected CPU */
++			rxq_map |= MVNETA_CPU_RXQ_ACCESS(pp->rxq_def);
++
++		/* We update the TX queue map only if we have one
++		 * queue. In this case we associate the TX queue to
++		 * the CPU bound to the default RX queue
++		 */
++		if (txq_number == 1)
++			txq_map = (cpu == elected_cpu) ?
++				MVNETA_CPU_TXQ_ACCESS(0) : 0;
++		else
++			txq_map = mvreg_read(pp, MVNETA_CPU_MAP(cpu)) &
++				MVNETA_CPU_TXQ_ACCESS_ALL_MASK;
++
++		mvreg_write(pp, MVNETA_CPU_MAP(cpu), rxq_map | txq_map);
++
++		/* Update the interrupt mask on each CPU according the
++		 * new mapping
++		 */
++		smp_call_function_single(cpu, mvneta_percpu_unmask_interrupt,
++					 pp, true);
++	}
++}
++
+ static void mvneta_start_dev(struct mvneta_port *pp)
+ {
+ 	int cpu;
+@@ -3814,6 +3876,8 @@ static void mvneta_start_dev(struct mvne
+ 	mvneta_port_enable(pp);
+ 
+ 	if (!pp->neta_armada3700) {
++		cpus_read_lock();
++
+ 		/* Enable polling on the port */
+ 		for_each_online_cpu(cpu) {
+ 			struct mvneta_pcpu_port *port =
+@@ -3821,13 +3885,22 @@ static void mvneta_start_dev(struct mvne
+ 
+ 			napi_enable(&port->napi);
+ 		}
++
++		on_each_cpu(mvneta_percpu_enable, pp, true);
++
++		/* CPUs may have come or gone while the port was stopped. This
++		 * also unmasks the interrupts on each CPU.
++		 */
++		mvneta_percpu_elect(pp);
++
++		/* From here on, the hotplug callbacks take care of the port */
++		pp->is_stopped = false;
++		cpus_read_unlock();
+ 	} else {
+ 		napi_enable(&pp->napi);
++		on_each_cpu(mvneta_percpu_unmask_interrupt, pp, true);
+ 	}
+ 
+-	/* Unmask interrupts. It has to be done from each CPU */
+-	on_each_cpu(mvneta_percpu_unmask_interrupt, pp, true);
+-
+ 	mvreg_write(pp, MVNETA_INTR_MISC_MASK,
+ 		    MVNETA_CAUSE_PHY_STATUS_CHANGE |
+ 		    MVNETA_CAUSE_LINK_CHANGE);
+@@ -3853,7 +3926,12 @@ static void mvneta_stop_dev(struct mvnet
+ 
+ 	phylink_stop(pp->phylink);
+ 
++	/* Keep the set of online CPUs stable until the port is stopped */
++	cpus_read_lock();
++
+ 	if (!pp->neta_armada3700) {
++		pp->is_stopped = true;
++
+ 		for_each_online_cpu(cpu) {
+ 			struct mvneta_pcpu_port *port =
+ 				per_cpu_ptr(pp->ports, cpu);
+@@ -3878,26 +3956,17 @@ static void mvneta_stop_dev(struct mvnet
+ 	/* Mask all ethernet port interrupts */
+ 	on_each_cpu(mvneta_percpu_mask_interrupt, pp, true);
+ 
++	if (!pp->neta_armada3700)
++		on_each_cpu(mvneta_percpu_disable, pp, true);
++
++	cpus_read_unlock();
++
+ 	mvneta_tx_reset(pp);
+ 	mvneta_rx_reset(pp);
+ 
+ 	WARN_ON(phy_power_off(pp->comphy));
+ }
+ 
+-static void mvneta_percpu_enable(void *arg)
+-{
+-	struct mvneta_port *pp = arg;
+-
+-	enable_percpu_irq(pp->dev->irq, IRQ_TYPE_NONE);
+-}
+-
+-static void mvneta_percpu_disable(void *arg)
+-{
+-	struct mvneta_port *pp = arg;
+-
+-	disable_percpu_irq(pp->dev->irq);
+-}
+-
+ /* Change the device mtu */
+ static int mvneta_change_mtu(struct net_device *dev, int mtu)
+ {
+@@ -3933,7 +4002,6 @@ static int mvneta_change_mtu(struct net_
+ 	 * reallocation of the queues
+ 	 */
+ 	mvneta_stop_dev(pp);
+-	on_each_cpu(mvneta_percpu_disable, pp, true);
+ 
+ 	mvneta_cleanup_txqs(pp);
+ 	mvneta_cleanup_rxqs(pp);
+@@ -3955,7 +4023,6 @@ static int mvneta_change_mtu(struct net_
+ 		return ret;
+ 	}
+ 
+-	on_each_cpu(mvneta_percpu_enable, pp, true);
+ 	mvneta_start_dev(pp);
+ 
+ 	netdev_update_features(dev);
+@@ -4420,55 +4487,6 @@ static void mvneta_mdio_remove(struct mv
+ 	phylink_disconnect_phy(pp->phylink);
+ }
+ 
+-/* Electing a CPU must be done in an atomic way: it should be done
+- * after or before the removal/insertion of a CPU and this function is
+- * not reentrant.
+- */
+-static void mvneta_percpu_elect(struct mvneta_port *pp)
+-{
+-	int elected_cpu = 0, max_cpu, cpu;
+-
+-	/* Use the cpu associated to the rxq when it is online, in all
+-	 * the other cases, use the cpu 0 which can't be offline.
+-	 */
+-	if (pp->rxq_def < nr_cpu_ids && cpu_online(pp->rxq_def))
+-		elected_cpu = pp->rxq_def;
+-
+-	max_cpu = num_present_cpus();
+-
+-	for_each_online_cpu(cpu) {
+-		int rxq_map = 0, txq_map = 0;
+-		int rxq;
+-
+-		for (rxq = 0; rxq < rxq_number; rxq++)
+-			if ((rxq % max_cpu) == cpu)
+-				rxq_map |= MVNETA_CPU_RXQ_ACCESS(rxq);
+-
+-		if (cpu == elected_cpu)
+-			/* Map the default receive queue to the elected CPU */
+-			rxq_map |= MVNETA_CPU_RXQ_ACCESS(pp->rxq_def);
+-
+-		/* We update the TX queue map only if we have one
+-		 * queue. In this case we associate the TX queue to
+-		 * the CPU bound to the default RX queue
+-		 */
+-		if (txq_number == 1)
+-			txq_map = (cpu == elected_cpu) ?
+-				MVNETA_CPU_TXQ_ACCESS(0) : 0;
+-		else
+-			txq_map = mvreg_read(pp, MVNETA_CPU_MAP(cpu)) &
+-				MVNETA_CPU_TXQ_ACCESS_ALL_MASK;
+-
+-		mvreg_write(pp, MVNETA_CPU_MAP(cpu), rxq_map | txq_map);
+-
+-		/* Update the interrupt mask on each CPU according the
+-		 * new mapping
+-		 */
+-		smp_call_function_single(cpu, mvneta_percpu_unmask_interrupt,
+-					 pp, true);
+-	}
+-};
+-
+ static int mvneta_cpu_online(unsigned int cpu, struct hlist_node *node)
+ {
+ 	int other_cpu;
+@@ -4482,17 +4500,11 @@ static int mvneta_cpu_online(unsigned in
+ 	if (pp->neta_armada3700)
+ 		return 0;
+ 
+-	netdev_lock(port->napi.dev);
+-	spin_lock(&pp->lock);
+-	/*
+-	 * Configuring the driver for a new CPU while the driver is
+-	 * stopping is racy, so just avoid it.
+-	 */
+-	if (pp->is_stopped) {
+-		spin_unlock(&pp->lock);
+-		netdev_unlock(port->napi.dev);
++	/* mvneta_start_dev() sets up all online CPUs */
++	if (pp->is_stopped)
+ 		return 0;
+-	}
++
++	netdev_lock(port->napi.dev);
+ 	netif_tx_stop_all_queues(pp->dev);
+ 
+ 	/*
+@@ -4530,7 +4542,6 @@ static int mvneta_cpu_online(unsigned in
+ 		    MVNETA_CAUSE_PHY_STATUS_CHANGE |
+ 		    MVNETA_CAUSE_LINK_CHANGE);
+ 	netif_tx_start_all_queues(pp->dev);
+-	spin_unlock(&pp->lock);
+ 	netdev_unlock(port->napi.dev);
+ 
+ 	return 0;
+@@ -4542,14 +4553,12 @@ static int mvneta_cpu_down_prepare(unsig
+ 						  node_online);
+ 	struct mvneta_pcpu_port *port = per_cpu_ptr(pp->ports, cpu);
+ 
+-	/*
+-	 * Thanks to this lock we are sure that any pending cpu election is
+-	 * done.
+-	 */
+-	spin_lock(&pp->lock);
++	/* mvneta_stop_dev() has already disabled NAPI */
++	if (pp->is_stopped)
++		return 0;
++
+ 	/* Mask all ethernet port interrupts */
+ 	on_each_cpu(mvneta_percpu_mask_interrupt, pp, true);
+-	spin_unlock(&pp->lock);
+ 
+ 	napi_synchronize(&port->napi);
+ 	napi_disable(&port->napi);
+@@ -4563,10 +4572,11 @@ static int mvneta_cpu_dead(unsigned int
+ 	struct mvneta_port *pp = hlist_entry_safe(node, struct mvneta_port,
+ 						  node_dead);
+ 
++	if (pp->is_stopped)
++		return 0;
++
+ 	/* Check if a new CPU must be elected now this on is down */
+-	spin_lock(&pp->lock);
+ 	mvneta_percpu_elect(pp);
+-	spin_unlock(&pp->lock);
+ 	/* Unmask all ethernet port interrupts */
+ 	on_each_cpu(mvneta_percpu_unmask_interrupt, pp, true);
+ 	mvreg_write(pp, MVNETA_INTR_MISC_MASK,
+@@ -4604,15 +4614,11 @@ static int mvneta_open(struct net_device
+ 	}
+ 
+ 	if (!pp->neta_armada3700) {
+-		/* Enable per-CPU interrupt on all the CPU to handle our RX
+-		 * queue interrupts
+-		 */
+-		on_each_cpu(mvneta_percpu_enable, pp, true);
+-
+-		pp->is_stopped = false;
+ 		/* Register a CPU notifier to handle the case where our CPU
+-		 * might be taken offline.
++		 * might be taken offline. It does nothing until
++		 * mvneta_start_dev() has started the port.
+ 		 */
++		pp->is_stopped = true;
+ 		ret = cpuhp_state_add_instance_nocalls(online_hpstate,
+ 						       &pp->node_online);
+ 		if (ret)
+@@ -4646,7 +4652,6 @@ err_free_irq:
+ 	if (pp->neta_armada3700) {
+ 		free_irq(pp->dev->irq, pp);
+ 	} else {
+-		on_each_cpu(mvneta_percpu_disable, pp, true);
+ 		free_percpu_irq(pp->dev->irq, pp->ports);
+ 	}
+ err_cleanup_txqs:
+@@ -4662,15 +4667,6 @@ static int mvneta_stop(struct net_device
+ 	struct mvneta_port *pp = netdev_priv(dev);
+ 
+ 	if (!pp->neta_armada3700) {
+-		/* Inform that we are stopping so we don't want to setup the
+-		 * driver for new CPUs in the notifiers. The code of the
+-		 * notifier for CPU online is protected by the same spinlock,
+-		 * so when we get the lock, the notifier work is done.
+-		 */
+-		spin_lock(&pp->lock);
+-		pp->is_stopped = true;
+-		spin_unlock(&pp->lock);
+-
+ 		mvneta_stop_dev(pp);
+ 		mvneta_mdio_remove(pp);
+ 
+@@ -4678,7 +4674,6 @@ static int mvneta_stop(struct net_device
+ 						    &pp->node_online);
+ 		cpuhp_state_remove_instance_nocalls(CPUHP_NET_MVNETA_DEAD,
+ 						    &pp->node_dead);
+-		on_each_cpu(mvneta_percpu_disable, pp, true);
+ 		free_percpu_irq(dev->irq, pp->ports);
+ 	} else {
+ 		mvneta_stop_dev(pp);
+@@ -5079,6 +5074,7 @@ static int  mvneta_config_rss(struct mvn
+ 	int cpu;
+ 	u32 val;
+ 
++	cpus_read_lock();
+ 	netif_tx_stop_all_queues(pp->dev);
+ 
+ 	on_each_cpu(mvneta_percpu_mask_interrupt, pp, true);
+@@ -5107,9 +5103,7 @@ static int  mvneta_config_rss(struct mvn
+ 	mvreg_write(pp, MVNETA_PORT_CONFIG, val);
+ 
+ 	/* Update the elected CPU matching the new rxq_def */
+-	spin_lock(&pp->lock);
+ 	mvneta_percpu_elect(pp);
+-	spin_unlock(&pp->lock);
+ 
+ 	if (!pp->neta_armada3700) {
+ 		/* We have to synchronise on the napi of each CPU */
+@@ -5124,6 +5118,7 @@ static int  mvneta_config_rss(struct mvn
+ 	}
+ 
+ 	netif_tx_start_all_queues(pp->dev);
++	cpus_read_unlock();
+ 
+ 	return 0;
+ }
+@@ -5601,7 +5596,6 @@ static int mvneta_probe(struct platform_
+ 	dev->ethtool_ops = &mvneta_eth_tool_ops;
+ 
+ 	pp = netdev_priv(dev);
+-	spin_lock_init(&pp->lock);
+ 	pp->dn = dn;
+ 
+ 	pp->rxq_def = rxq_def;
+@@ -5920,17 +5914,6 @@ static int mvneta_suspend(struct device
+ 	if (!netif_running(dev))
+ 		goto clean_exit;
+ 
+-	if (!pp->neta_armada3700) {
+-		spin_lock(&pp->lock);
+-		pp->is_stopped = true;
+-		spin_unlock(&pp->lock);
+-
+-		cpuhp_state_remove_instance_nocalls(online_hpstate,
+-						    &pp->node_online);
+-		cpuhp_state_remove_instance_nocalls(CPUHP_NET_MVNETA_DEAD,
+-						    &pp->node_dead);
+-	}
+-
+ 	rtnl_lock();
+ 	mvneta_stop_dev(pp);
+ 	rtnl_unlock();
+@@ -6001,24 +5984,11 @@ static int mvneta_resume(struct device *
+ 		mvneta_txq_hw_init(pp, txq);
+ 	}
+ 
+-	if (!pp->neta_armada3700) {
+-		spin_lock(&pp->lock);
+-		pp->is_stopped = false;
+-		spin_unlock(&pp->lock);
+-		cpuhp_state_add_instance_nocalls(online_hpstate,
+-						 &pp->node_online);
+-		cpuhp_state_add_instance_nocalls(CPUHP_NET_MVNETA_DEAD,
+-						 &pp->node_dead);
+-	}
+-
+ 	rtnl_lock();
+ 	mvneta_start_dev(pp);
+ 	rtnl_unlock();
+ 	mvneta_set_rx_mode(dev);
+ 
+-	if (!pp->neta_armada3700)
+-		on_each_cpu(mvneta_percpu_enable, pp, true);
+-
+ 	return 0;
+ }
+ #endif
