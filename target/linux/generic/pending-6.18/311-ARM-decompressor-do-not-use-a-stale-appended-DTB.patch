@@ -1,0 +1,48 @@
+From 30fc75dee6aa2090af26b9e946a8c92f26c7791a Mon Sep 17 00:00:00 2001
+From: Rosen Penev <rosenp@gmail.com>
+Date: Sun, 27 Dec 2026 18:34:39 -0800
+Subject: ARM: decompressor: do not use a stale appended DTB after
+ relocation
+
+The decompressor looks for an appended DTB at _edata. If it has to move
+itself out of the way of the decompressed kernel, it starts over and
+looks again at the new location. The copy ends at _edata, rounded up to
+32 bytes. If the size is already a multiple of 32, the word after _edata
+is not copied and the second check reads whatever was in RAM.
+
+With kexec, this can be the DTB of the previous kernel. If that was the
+same zImage with an appended DTB, its decompressor moved the DTB to
+exactly this address. The new kernel then ignores the DTB and the command
+line it was given.
+
+Copy the word after _edata as well, so that the second check gives the
+same result as the first.
+
+Found with kexec on a Linksys WRT3200ACM, where U-Boot boots a zImage
+with an appended DTB. Booting the same zImage with kexec and a modified
+DTB used the old DTB in two of two attempts. With only this instruction
+changed in the zImage, the new kernel gets the right DTB.
+
+Fixes: e2a6a3aafa98 ("ARM: zImage: Allow the appending of a device tree binary")
+Signed-off-by: Rosen Penev <rosenp@gmail.com>
+---
+ arch/arm/boot/compressed/head.S | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+--- a/arch/arm/boot/compressed/head.S
++++ b/arch/arm/boot/compressed/head.S
+@@ -502,8 +502,13 @@ dtb_check_done:
+ 1:
+ #endif
+ 
++		/*
++		 * Copy the word after _edata as well. We look for an appended
++		 * DTB again after the relocation, and must not find a stale one
++		 * that a previous kernel left at the destination.
++		 */
+ 		sub	r9, r6, r5		@ size to copy
+-		add	r9, r9, #31		@ rounded up to a multiple
++		add	r9, r9, #4 + 31		@ rounded up to a multiple
+ 		bic	r9, r9, #31		@ ... of 32 bytes
+ 		add	r6, r9, r5
+ 		add	r9, r9, r10
